@@ -3,7 +3,9 @@ use std::fmt::Write;
 use markdown_fmt::*;
 use tracing::*;
 
+pub mod config;
 pub mod paragraph_formatter;
+pub mod project;
 
 pub use crate::paragraph_formatter::FmttParagraph;
 

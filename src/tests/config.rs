@@ -1,0 +1,119 @@
+use std::fs;
+
+use tempfile::tempdir;
+
+#[test]
+fn cargo_metadata_filters_project_paths() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::create_dir(root.join("docs/tmp")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2021"
+
+[package.metadata.fmtm]
+include = ["docs"]
+exclude = ["docs/tmp/**"]
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("docs/keep.md"), "hello").unwrap();
+    fs::write(root.join("docs/tmp/skip.md"), "hello").unwrap();
+    fs::write(root.join("README.md"), "hello").unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("Cargo.toml")).unwrap();
+
+    assert!(project.accepts_path(root.join("docs/keep.md")).unwrap());
+    assert!(!project.accepts_path(root.join("docs/tmp/skip.md")).unwrap());
+    assert!(!project.accepts_path(root.join("README.md")).unwrap());
+}
+
+#[test]
+fn project_formatting_changes_only_included_markdown() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::create_dir(root.join("docs/tmp")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2021"
+
+[package.metadata.fmtm]
+include = ["docs"]
+exclude = ["docs/tmp/**"]
+line-width = 20
+"#,
+    )
+    .unwrap();
+    let long = "one two three four five six seven eight nine ten.\n";
+    fs::write(root.join("docs/keep.md"), long).unwrap();
+    fs::write(root.join("docs/tmp/skip.md"), long).unwrap();
+    fs::write(root.join("README.md"), long).unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("Cargo.toml")).unwrap();
+    let report = crate::project::format_project(
+        &project,
+        &crate::config::FormatOverrides::default(),
+        true,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(report.n_files, 1);
+    assert_eq!(report.n_changed, 1);
+    assert_ne!(fs::read_to_string(root.join("docs/keep.md")).unwrap(), long);
+    assert_eq!(
+        fs::read_to_string(root.join("docs/tmp/skip.md")).unwrap(),
+        long
+    );
+    assert_eq!(fs::read_to_string(root.join("README.md")).unwrap(), long);
+}
+
+#[test]
+fn explicit_file_can_use_config_rules_outside_include() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2021"
+
+[package.metadata.fmtm]
+include = ["docs"]
+line-width = 20
+"#,
+    )
+    .unwrap();
+    let long = "one two three four five six seven eight nine ten.\n";
+    let readme = root.join("README.md");
+    fs::write(&readme, long).unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("Cargo.toml")).unwrap();
+    let paths = vec![readme.clone()];
+    let report = crate::project::format_paths(
+        &paths,
+        &project.settings,
+        None,
+        &crate::config::FormatOverrides::default(),
+        true,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(report.n_files, 1);
+    assert_eq!(report.n_changed, 1);
+    assert_ne!(fs::read_to_string(readme).unwrap(), long);
+}
