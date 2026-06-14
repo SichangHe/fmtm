@@ -104,6 +104,12 @@ impl ProjectConfig {
                     }
                 }
             }
+            let path = dir.join("package.json");
+            if path.exists() {
+                if let Some(config) = Self::read(&path)? {
+                    return Ok(Some(config));
+                }
+            }
         }
         Ok(None)
     }
@@ -125,17 +131,15 @@ impl ProjectConfig {
         self.exclude_set.is_match(path_key(rel_path))
     }
 
+    pub fn exclude_set(&self) -> GlobSet {
+        self.exclude_set.clone()
+    }
+
     fn read(path: &Path) -> Result<Option<Self>> {
         let doc = fs::read_to_string(path).with_context(|| format!("Cannot read {path:?}"))?;
-        let doc: toml::Value =
-            toml::from_str(&doc).with_context(|| format!("Cannot parse {path:?}"))?;
-        let Some(table) = config_table(path, &doc)? else {
+        let Some(settings) = read_settings(path, &doc)? else {
             return Ok(None);
         };
-        let settings: FmtmConfig = table
-            .clone()
-            .try_into()
-            .with_context(|| format!("Cannot read fmtm config in {path:?}"))?;
         settings.validate()?;
         let source = absolute_path(path)?;
         let root = source
@@ -156,6 +160,33 @@ impl ProjectConfig {
             .include
             .iter()
             .any(|include| rel_path.starts_with(include))
+    }
+}
+
+fn read_settings(path: &Path, doc: &str) -> Result<Option<FmtmConfig>> {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("package.json") => {
+            let doc: serde_json::Value =
+                serde_json::from_str(doc).with_context(|| format!("Cannot parse {path:?}"))?;
+            let Some(config) = doc.get("fmtm") else {
+                return Ok(None);
+            };
+            Ok(Some(serde_json::from_value(config.clone()).with_context(
+                || format!("Cannot read fmtm config in {path:?}"),
+            )?))
+        }
+        Some("Cargo.toml") | Some("pyproject.toml") => {
+            let doc: toml::Value =
+                toml::from_str(doc).with_context(|| format!("Cannot parse {path:?}"))?;
+            let Some(table) = config_table(path, &doc)? else {
+                return Ok(None);
+            };
+            Ok(Some(table.clone().try_into().with_context(|| {
+                format!("Cannot read fmtm config in {path:?}")
+            })?))
+        }
+        Some(name) => bail!("Unsupported fmtm config file name `{name}`"),
+        None => bail!("Unsupported fmtm config path {path:?}"),
     }
 }
 
@@ -210,7 +241,7 @@ fn absolute_path(path: &Path) -> Result<PathBuf> {
     }
 }
 
-fn path_key(path: &Path) -> String {
+pub(crate) fn path_key(path: &Path) -> String {
     let mut key = String::new();
     for component in path.components() {
         if let Component::Normal(part) = component {

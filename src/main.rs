@@ -124,7 +124,7 @@ struct App {
 
     #[arg(
         long,
-        help = "Path to Cargo.toml or pyproject.toml containing fmtm config."
+        help = "Path to Cargo.toml, pyproject.toml, or package.json containing fmtm config."
     )]
     config: Option<PathBuf>,
 

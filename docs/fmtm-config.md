@@ -6,12 +6,15 @@ config lives in existing project manifests
     - table: `package.metadata.fmtm`
 - Python or mixed projects use `pyproject.toml`
     - table: `tool.fmtm`
+- Node projects use `package.json`
+    - key: `fmtm`
 
-project formatting uses explicit directories
+project formatting uses explicit directories per project
 
 - `include` lists directories relative to the manifest
 - `exclude` lists root-relative glob patterns
 - files outside `include` are skipped when file paths come from a hook
+- files ignored by Git ignore rules are skipped during directory walks
 
 formatting rules mirror CLI flags
 

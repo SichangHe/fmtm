@@ -79,6 +79,115 @@ line-width = 20
 }
 
 #[test]
+fn project_formatting_prunes_exact_excluded_directories() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("docs/tmp")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2021"
+
+[package.metadata.fmtm]
+include = ["docs"]
+exclude = ["docs/tmp"]
+line-width = 20
+"#,
+    )
+    .unwrap();
+    let long = "one two three four five six seven eight nine ten.\n";
+    fs::write(root.join("docs/keep.md"), long).unwrap();
+    fs::write(root.join("docs/tmp/skip.md"), long).unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("Cargo.toml")).unwrap();
+    let report = crate::project::format_project(
+        &project,
+        &crate::config::FormatOverrides::default(),
+        true,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(report.n_files, 1);
+    assert_eq!(report.n_changed, 1);
+    assert_ne!(fs::read_to_string(root.join("docs/keep.md")).unwrap(), long);
+    assert_eq!(
+        fs::read_to_string(root.join("docs/tmp/skip.md")).unwrap(),
+        long
+    );
+}
+
+#[test]
+fn project_formatting_skips_gitignored_markdown() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::write(root.join(".gitignore"), "docs/generated.md\n").unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2021"
+
+[package.metadata.fmtm]
+include = ["docs"]
+line-width = 20
+"#,
+    )
+    .unwrap();
+    let long = "one two three four five six seven eight nine ten.\n";
+    fs::write(root.join("docs/keep.md"), long).unwrap();
+    fs::write(root.join("docs/generated.md"), long).unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("Cargo.toml")).unwrap();
+    let report = crate::project::format_project(
+        &project,
+        &crate::config::FormatOverrides::default(),
+        true,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(report.n_files, 1);
+    assert_eq!(report.n_changed, 1);
+    assert_ne!(fs::read_to_string(root.join("docs/keep.md")).unwrap(), long);
+    assert_eq!(
+        fs::read_to_string(root.join("docs/generated.md")).unwrap(),
+        long
+    );
+}
+
+#[test]
+fn package_json_can_host_project_config() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("docs")).unwrap();
+    fs::write(
+        root.join("package.json"),
+        r#"
+{
+  "name": "demo",
+  "fmtm": {
+    "include": ["docs"],
+    "line-width": 20
+  }
+}
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("docs/keep.md"), "hello").unwrap();
+
+    let project = crate::config::ProjectConfig::from_path(root.join("package.json")).unwrap();
+
+    assert!(project.accepts_path(root.join("docs/keep.md")).unwrap());
+}
+
+#[test]
 fn explicit_file_can_use_config_rules_outside_include() {
     let temp = tempdir().unwrap();
     let root = temp.path();

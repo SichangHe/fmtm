@@ -1,13 +1,14 @@
 use std::{
     fs,
     io::{stdout, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use anyhow::{bail, Context, Result};
+use ignore::WalkBuilder;
 
 use crate::{
-    config::{FmtmConfig, FormatOverrides, ProjectConfig},
+    config::{path_key, FmtmConfig, FormatOverrides, ProjectConfig},
     format_with_config,
 };
 
@@ -27,7 +28,7 @@ pub fn format_project(
     for include in &project.settings.include {
         let dir = project.root.join(include);
         if dir.exists() {
-            collect_markdown(project, &dir, &mut paths)?;
+            collect_markdown(project, dir, &mut paths)?;
         }
     }
     format_paths(
@@ -85,23 +86,39 @@ pub fn format_paths(
     Ok(report)
 }
 
-fn collect_markdown(project: &ProjectConfig, dir: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(dir).with_context(|| format!("Cannot read {dir:?}"))? {
-        let entry = entry?;
+fn collect_markdown(project: &ProjectConfig, dir: PathBuf, paths: &mut Vec<PathBuf>) -> Result<()> {
+    let mut builder = WalkBuilder::new(&dir);
+    builder
+        .parents(true)
+        .ignore(true)
+        .git_ignore(true)
+        .git_exclude(true)
+        .git_global(true)
+        .require_git(false);
+    let root = project.root.clone();
+    let exclude_set = project.exclude_set();
+    let walker = builder
+        .filter_entry(move |entry| {
+            let rel_path = entry.path().strip_prefix(&root).unwrap_or(entry.path());
+            !exclude_set.is_match(path_key(rel_path))
+        })
+        .build();
+    for entry in walker {
+        let entry = entry.with_context(|| format!("Cannot read {dir:?}"))?;
         let path = entry.path();
-        let file_type = entry.file_type()?;
-        if file_type.is_dir() {
-            if !project.excludes(path.strip_prefix(&project.root).unwrap_or(&path)) {
-                collect_markdown(project, &path, paths)?;
-            }
-        } else if file_type.is_file() && is_markdown(&path) && project.accepts_path(&path)? {
-            paths.push(path);
+        if entry
+            .file_type()
+            .is_some_and(|file_type| file_type.is_file())
+            && is_markdown(path)
+            && project.accepts_path(path)?
+        {
+            paths.push(path.to_path_buf());
         }
     }
     Ok(())
 }
 
-fn is_markdown(path: &Path) -> bool {
+fn is_markdown(path: &std::path::Path) -> bool {
     matches!(
         path.extension().and_then(|extension| extension.to_str()),
         Some("md" | "markdown")

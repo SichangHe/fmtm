@@ -13,7 +13,9 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 fmtt = "0.8"
 globset = "0.4"
+ignore = "0.4"
 markdown-fmt = { package = "fmtm_ytmimi_markdown_fmt", version = "0.0.4", git = "https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git", rev = "a356541aa1ff7e2c4548533e67fdacaffe4e2ca9" }
+serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 tracing = { version = "0.1", default-features = false }

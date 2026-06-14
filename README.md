@@ -85,8 +85,9 @@ Options:
 
 ## Configuration
 
-FMTM reads project configuration from `Cargo.toml` under
-`[package.metadata.fmtm]`, or from `pyproject.toml` under `[tool.fmtm]`.
+FMTM reads per-project configuration from `Cargo.toml` under
+`[package.metadata.fmtm]`, from `pyproject.toml` under `[tool.fmtm]`, or
+from `package.json` under `"fmtm"`.
 
 ```toml
 [package.metadata.fmtm]
@@ -100,6 +101,8 @@ indentation = "    "
 
 The formatting rule names match CLI flags. `include` lists directories to
 format in project mode, and `exclude` lists project-root-relative globs.
+Project mode walks whole included directories and ignores files matched by
+Git ignore rules.
 
 ```sh
 fmtm --all --change-in-place
