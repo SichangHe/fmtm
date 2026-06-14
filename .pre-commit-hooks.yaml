@@ -1,0 +1,6 @@
+- id: fmtm
+  name: fmtm
+  description: Format Markdown with fmtm.
+  entry: fmtm --change-in-place --config-filter
+  language: rust
+  types: [markdown]
