@@ -387,6 +387,8 @@ fn a_git_directory_on_another_file_system_leaves_the_working_file() {
     let repo = Repo::new();
     let elsewhere = tempfile::tempdir_in("/dev/shm").unwrap();
     let git_dir = elsewhere.path().join("git");
+    // Git cannot move a directory across file systems, so start it over.
+    fs::remove_dir_all(repo.root().join(".git")).unwrap();
     repo.git(&[
         "init",
         "-q",
