@@ -57,11 +57,14 @@ Options:
       --all
           Format files from the discovered fmtm project config.
 
+      --staged
+          Format the Markdown about to be committed, for Git's pre-commit hook.
+
       --check
           Exit with an error if formatting would change files.
 
       --config <CONFIG>
-          Path to Cargo.toml or pyproject.toml containing fmtm config.
+          Path to Cargo.toml, pyproject.toml, or package.json containing fmtm config.
 
       --config-filter
           Apply config include/exclude filters to input files.
@@ -107,6 +110,27 @@ Git ignore rules.
 ```sh
 fmtm --all --change-in-place
 fmtm --all --check
+```
+
+## Git hook
+
+`fmtm --staged` formats the Markdown about to be committed,
+within the folders of the project's `fmtm` table.
+It never touches text which is not being committed,
+and never stops a commit; see [`docs/staged.md`](/docs/staged.md).
+
+Put this in `.githooks/pre-commit`, make it executable,
+
+```sh
+#!/bin/sh
+command -v fmtm >/dev/null || { echo "fmtm is missing: documents not formatted (cargo install --git https://github.com/SichangHe/fmtm)" >&2; exit 0; }
+fmtm --staged || echo "fmtm failed: documents not formatted" >&2
+```
+
+and run once per clone:
+
+```sh
+git config core.hooksPath .githooks
 ```
 
 ## Examples

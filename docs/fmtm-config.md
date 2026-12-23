@@ -13,7 +13,7 @@ project formatting uses explicit directories per project
 
 - `include` lists directories relative to the manifest
 - `exclude` lists root-relative glob patterns
-- files outside `include` are skipped when file paths come from a hook
+- files outside `include` are skipped with `--config-filter` or `--staged`
 - files ignored by Git ignore rules are skipped during directory walks
 
 formatting rules mirror CLI flags
@@ -23,8 +23,7 @@ formatting rules mirror CLI flags
 - `strong-marker`
 - `indentation`
 
-pre-commit integration formats only hook-provided Markdown paths
+Git integration is `.githooks/pre-commit`, which runs `fmtm --staged`
 
-- local development runs
-    `cargo run --quiet -- --change-in-place --config-filter`
-- published hook users run `fmtm --change-in-place --config-filter`
+- turned on once per clone: `git config core.hooksPath .githooks`
+- behavior: [`staged.md`](staged.md)
