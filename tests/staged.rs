@@ -229,7 +229,7 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
     // The parser says nothing about the text which formatting drops from these.
     let definitions = "a\n\n[//]: # \"TODO: ask Bob\"\n[//]: # \"keep: ids 1,2\"\n\nb\n";
     let labels = "[a]: url1\n[A]: url2\n\nsee [a].\n";
-    let cells = "| a |\n|---|\n| x | lost |\n";
+    let cells = "| a |\n|---|\n| x | ✅ |\n";
     let crlf = LONG.replace('\n', "\r\n");
     repo.write("docs/definitions.md", definitions);
     repo.write("docs/labels.md", labels);

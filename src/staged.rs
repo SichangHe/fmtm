@@ -446,14 +446,14 @@ fn push_text(events: &mut Vec<Event<'_>>, text: &mut String, is_verbatim: bool) 
     events.push(Event::Text(text.into()));
 }
 
-/// The letters and digits of `doc` in order, without the numbers of ordered list markers,
+/// The letters, digits and other non-ASCII characters of `doc` in order, without the numbers of ordered list markers,
 /// which formatting changes.
 /// Unlike the parser, this sees text which the formatter drops without an event,
 /// e.g. a second definition of a link label or surplus table cells.
 fn letters_and_digits(doc: &str) -> impl Iterator<Item = char> + '_ {
     doc.lines()
         .flat_map(|line| without_list_number(line).chars())
-        .filter(|char| char.is_alphanumeric())
+        .filter(|char| char.is_alphanumeric() || !(char.is_ascii() || char.is_whitespace()))
 }
 
 /// `line`, from after the number of the ordered list marker which it starts with, if any.
