@@ -156,10 +156,13 @@ impl ProjectConfig {
     }
 
     fn includes(&self, rel_path: &Path) -> bool {
-        self.settings
-            .include
-            .iter()
-            .any(|include| rel_path.starts_with(include))
+        self.settings.include.iter().any(|include| {
+            // `.` and `./docs` name the same folders as the empty path and `docs`.
+            let parts = include
+                .components()
+                .filter(|part| *part != Component::CurDir);
+            rel_path.starts_with(parts.collect::<PathBuf>())
+        })
     }
 }
 

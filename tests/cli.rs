@@ -43,6 +43,31 @@ fn config_filter_is_explicit_for_input_files() {
     assert!(filtered.status.success());
 }
 
+#[test]
+fn include_may_start_with_the_current_folder() {
+    for include in [".", "./docs"] {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir(root.join("docs")).unwrap();
+        let config = config().replace(r#"["docs"]"#, &format!(r#"["{include}"]"#));
+        fs::write(root.join("Cargo.toml"), config).unwrap();
+        fs::write(
+            root.join("docs/long.md"),
+            "one two three four five six seven eight nine ten.\n",
+        )
+        .unwrap();
+
+        let output = fmtm()
+            .current_dir(root)
+            .args(["--all", "--check"])
+            .output()
+            .unwrap();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("docs/long.md"), "{include}: {stderr}");
+    }
+}
+
 fn fmtm() -> Command {
     Command::new(env!("CARGO_BIN_EXE_fmtm"))
 }
