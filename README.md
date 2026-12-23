@@ -133,6 +133,12 @@ and run once per clone:
 git config core.hooksPath .githooks
 ```
 
+This switches off the hooks in `.git/hooks`;
+move any you need into `.githooks`.
+
+A document is updated by replacing the file, so a program which
+keeps it open for appending loses what it writes afterwards.
+
 ## Examples
 
 See [`src/tests/**.md`](/src/tests/) for test inputs and

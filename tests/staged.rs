@@ -226,8 +226,22 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
     repo.write("docs/html.md", html);
     repo.write("docs/math.md", unstable);
     repo.write("docs/panic.md", panics);
-    repo.write("docs/good.md", LONG);
+    // The parser says nothing about the text which formatting drops from these.
+    let definitions = "a\n\n[//]: # \"TODO: ask Bob\"\n[//]: # \"keep: ids 1,2\"\n\nb\n";
+    let labels = "[a]: url1\n[A]: url2\n\nsee [a].\n";
+    let cells = "| a |\n|---|\n| x | lost |\n";
+    let crlf = LONG.replace('\n', "\r\n");
+    repo.write("docs/definitions.md", definitions);
+    repo.write("docs/labels.md", labels);
+    repo.write("docs/cells.md", cells);
+    repo.write("docs/crlf.md", &crlf);
+    repo.write(".gitattributes", "docs/filtered.md filter=none\n");
+    for path in ["filtered", "skipped", "assumed", "good"] {
+        repo.write(&format!("docs/{path}.md"), LONG);
+    }
     repo.git(&["add", "-A"]);
+    repo.git(&["update-index", "--skip-worktree", "docs/skipped.md"]);
+    repo.git(&["update-index", "--assume-unchanged", "docs/assumed.md"]);
 
     let stderr = repo.commit(&[]);
 
@@ -235,6 +249,13 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
         ("docs/html.md", html, "would render differently"),
         ("docs/math.md", unstable, "formatting twice differs"),
         ("docs/panic.md", panics, "formatting failed"),
+        ("docs/definitions.md", definitions, "letters and digits"),
+        ("docs/labels.md", labels, "letters and digits"),
+        ("docs/cells.md", cells, "letters and digits"),
+        ("docs/crlf.md", &crlf, "CRLF"),
+        ("docs/filtered.md", LONG, "`filter` attribute"),
+        ("docs/skipped.md", LONG, "skip-worktree"),
+        ("docs/assumed.md", LONG, "assume-unchanged"),
     ] {
         let note = format!("fmtm: {path} left as it is: ");
         let line = stderr.lines().find(|line| line.starts_with(&note));
@@ -243,6 +264,8 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
         assert_eq!(repo.read(path), text);
     }
     assert_eq!(repo.head("docs/good.md"), repo.formatted(LONG), "{stderr}");
+    let flags = repo.git(&["ls-files", "-v", "docs/assumed.md", "docs/skipped.md"]);
+    assert_eq!(flags, "h docs/assumed.md\nS docs/skipped.md\n");
 
     let mut direct = repo.command(env!("CARGO_BIN_EXE_fmtm"));
     let output = direct.arg("docs/panic.md").output().unwrap();
@@ -305,6 +328,88 @@ fn a_commit_of_line_breaks_only_still_goes_through() {
     assert!(stderr.contains("nothing to commit"), "{stderr}");
     assert_eq!(repo.head("docs/a.md"), LONG);
     assert_eq!(repo.read("docs/a.md"), LONG);
+}
+
+#[test]
+fn an_amend_which_formatting_would_empty_goes_through() {
+    let repo = Repo::new();
+    for text in [LONG, "a\n"] {
+        repo.write("docs/a.md", text);
+        repo.git(&["add", "-A"]);
+        repo.commit(&[]);
+    }
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+
+    let stderr = repo.commit(&["--amend"]);
+
+    assert!(stderr.contains("nothing to commit"), "{stderr}");
+    assert_eq!(repo.head("docs/a.md"), LONG);
+}
+
+#[test]
+fn killing_fmtm_leaves_no_lock() {
+    for signal in ["INT", "TERM", "HUP"] {
+        let repo = Repo::new();
+        repo.write("docs/a.md", LONG);
+        repo.git(&["add", "-A"]);
+
+        // `update-index` runs while `fmtm` holds the lock.
+        let script = format!("kill -{signal} $PPID");
+        let stderr = repo.fmtm_staged_raced("update-index", &script);
+
+        assert!(stderr.contains("interrupted by a signal"), "{stderr}");
+        assert!(!repo.root().join(".git/index.lock").exists());
+        assert_eq!(repo.index("docs/a.md"), LONG);
+        assert_eq!(repo.read("docs/a.md"), LONG);
+    }
+}
+
+#[test]
+fn a_closed_stderr_does_not_fail() {
+    let repo = Repo::new();
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+    repo.write(".git/index.lock", "");
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+
+    let mut command = repo.command(env!("CARGO_BIN_EXE_fmtm"));
+    let status = command.arg("--staged").stderr(writer).status().unwrap();
+
+    assert!(status.success());
+}
+
+/// `/dev/shm` is a file system of its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_git_directory_on_another_file_system_leaves_the_working_file() {
+    let repo = Repo::new();
+    let elsewhere = tempfile::tempdir_in("/dev/shm").unwrap();
+    let git_dir = elsewhere.path().join("git");
+    repo.git(&[
+        "init",
+        "-q",
+        "--separate-git-dir",
+        git_dir.to_str().unwrap(),
+    ]);
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+
+    let stderr = repo.fmtm_staged();
+
+    assert!(stderr.contains("formatted in the index only"), "{stderr}");
+    assert_eq!(repo.index("docs/a.md"), repo.formatted(LONG));
+    assert_eq!(repo.read("docs/a.md"), LONG);
+    let strays = repo.git(&["ls-files", "--others"]);
+    assert_eq!(strays, "");
+    assert_eq!(fs::read_dir(&git_dir).unwrap().filter(is_temp).count(), 0);
+}
+
+#[cfg(target_os = "linux")]
+fn is_temp(entry: &std::io::Result<fs::DirEntry>) -> bool {
+    let name = entry.as_ref().unwrap().file_name();
+    name.to_string_lossy().ends_with(".tmp")
 }
 
 #[test]
