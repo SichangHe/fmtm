@@ -3,7 +3,7 @@
 config lives in existing project manifests
 
 - Rust projects use `Cargo.toml`
-    - table: `package.metadata.fmtm`
+    - table: `package.metadata.fmtm`, or `workspace.metadata.fmtm` in a workspace without a root package
 - Python or mixed projects use `pyproject.toml`
     - table: `tool.fmtm`
 - Node projects use `package.json`

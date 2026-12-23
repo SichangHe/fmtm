@@ -195,10 +195,10 @@ fn read_settings(path: &Path, doc: &str) -> Result<Option<FmtmConfig>> {
 
 fn config_table<'a>(path: &Path, doc: &'a toml::Value) -> Result<Option<&'a toml::Value>> {
     match path.file_name().and_then(|name| name.to_str()) {
-        Some("Cargo.toml") => Ok(doc
-            .get("package")
-            .and_then(|package| package.get("metadata"))
-            .and_then(|metadata| metadata.get("fmtm"))),
+        // A workspace without a root package can only hold `workspace.metadata`.
+        Some("Cargo.toml") => Ok(["package", "workspace"]
+            .iter()
+            .find_map(|table| doc.get(table)?.get("metadata")?.get("fmtm"))),
         Some("pyproject.toml") => Ok(doc.get("tool").and_then(|tool| tool.get("fmtm"))),
         Some(name) => bail!("Unsupported fmtm config file name `{name}`"),
         None => bail!("Unsupported fmtm config path {path:?}"),

@@ -34,6 +34,29 @@ exclude = ["docs/tmp/**"]
 }
 
 #[test]
+fn cargo_workspace_without_a_package_holds_config() {
+    let temp = tempdir().unwrap();
+    let manifest = temp.path().join("Cargo.toml");
+    let workspace = "[workspace]\nmembers = []\n[workspace.metadata.fmtm]\ninclude = [\"docs\"]\n";
+    let accepts = |path: &str| {
+        crate::config::ProjectConfig::from_path(&manifest)
+            .unwrap()
+            .accepts_path(temp.path().join(path))
+            .unwrap()
+    };
+
+    fs::write(&manifest, workspace).unwrap();
+    assert!(accepts("docs/a.md"));
+    assert!(!accepts("notes/a.md"));
+
+    // With both tables, the package's own settings win.
+    let both = format!("{workspace}[package.metadata.fmtm]\ninclude = [\"notes\"]\n");
+    fs::write(&manifest, both).unwrap();
+    assert!(accepts("notes/a.md"));
+    assert!(!accepts("docs/a.md"));
+}
+
+#[test]
 fn project_formatting_changes_only_included_markdown() {
     let temp = tempdir().unwrap();
     let root = temp.path();

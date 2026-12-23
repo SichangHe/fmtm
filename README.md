@@ -89,8 +89,9 @@ Options:
 ## Configuration
 
 FMTM reads per-project configuration from `Cargo.toml` under
-`[package.metadata.fmtm]`, from `pyproject.toml` under `[tool.fmtm]`, or
-from `package.json` under `"fmtm"`.
+`[package.metadata.fmtm]` (`[workspace.metadata.fmtm]` if there is no root
+package), from `pyproject.toml` under `[tool.fmtm]`, or from `package.json`
+under `"fmtm"`.
 
 ```toml
 [package.metadata.fmtm]
