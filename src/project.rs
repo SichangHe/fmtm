@@ -118,7 +118,7 @@ fn collect_markdown(project: &ProjectConfig, dir: PathBuf, paths: &mut Vec<PathB
     Ok(())
 }
 
-fn is_markdown(path: &std::path::Path) -> bool {
+pub fn is_markdown(path: &std::path::Path) -> bool {
     matches!(
         path.extension().and_then(|extension| extension.to_str()),
         Some("md" | "markdown")

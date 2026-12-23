@@ -12,6 +12,8 @@ use fmtm::{
 };
 use tracing_subscriber::EnvFilter;
 
+mod staged;
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -20,6 +22,10 @@ fn main() -> Result<()> {
 
     let app = App::parse();
     let overrides = app.format_overrides();
+    if app.staged {
+        staged::run(app.config.as_deref(), &overrides);
+        return Ok(());
+    }
     if app.all {
         if !app.change_in_place && !app.check {
             bail!("`--all` requires `--change-in-place` or `--check`");
@@ -114,6 +120,13 @@ struct App {
 
     #[arg(long, help = "Format files from the discovered fmtm project config.")]
     all: bool,
+
+    #[arg(
+        long,
+        conflicts_with_all = ["filename", "files", "change_in_place", "all", "check", "config_filter"],
+        help = "Format the Markdown about to be committed, for Git's pre-commit hook."
+    )]
+    staged: bool,
 
     #[arg(
         long,
