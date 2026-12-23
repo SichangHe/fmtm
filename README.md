@@ -34,45 +34,79 @@ breaking lines on sensible punctuations and words to fit a line width.
 Like FMTT,
 FMTM formats its input to have lines shorter than the line width limit
 (if possible).
-It reads an input file or StdIn and prints the formatted text to StdOut.
+It reads input files or StdIn and prints the formatted text to StdOut.
 Like FMTT, FMTM only preserves leading spaces, not tabs.
 
 
-Usage: fmtm [OPTIONS]
+Usage: fmtm [OPTIONS] [FILE]...
+
+Arguments:
+  [FILE]...
+          Input file paths.
 
 Options:
--w, --line-width <LINE_WIDTH>
-          Maximum line width limit. Preserve line lengths if set to 0.
-
-          [default: 80]
+  -w, --line-width <LINE_WIDTH>
+          Maximum line width limit. Preserve line lengths if set to 0. [default: 80]
 
   -f, --filename <FILENAME>
           Name of input file; if omitted, read from StdIn.
 
   -c, --change-in-place
-          If input file is provided, write output to it.
+          If input files are provided, write output to them.
+
+      --all
+          Format files from the discovered fmtm project config.
+
+      --check
+          Exit with an error if formatting would change files.
+
+      --config <CONFIG>
+          Path to Cargo.toml or pyproject.toml containing fmtm config.
+
+      --config-filter
+          Apply config include/exclude filters to input files.
 
   -e, --emphasis-marker <EMPHASIS_MARKER>
-          Marker for emphasis spans, or preserve the input if set to "".
-
-          [default: *]
+          Marker for emphasis spans, or preserve the input if set to "". [default: *]
 
   -s, --strong-marker <STRONG_MARKER>
-          Marker for strong spans, or preserve the input if set to "".
-
-          [default: **]
+          Marker for strong spans, or preserve the input if set to "". [default: **]
 
   -i, --indentation <INDENTATION>
           Fixed indentation string,
-          or calculate to align the beginning of content text in each list if set to "".
-
-          [default: "    "]
+          or calculate to align the beginning of content text in each list if set to "". [default: "    "]
 
   -h, --help
           Print help (see a summary with '-h')
 
   -V, --version
           Print version
+```
+
+## Configuration
+
+FMTM reads per-project configuration from `Cargo.toml` under
+`[package.metadata.fmtm]`, from `pyproject.toml` under `[tool.fmtm]`, or
+from `package.json` under `"fmtm"`.
+
+```toml
+[package.metadata.fmtm]
+include = ["docs"]
+exclude = ["docs/tmp/**"]
+line-width = 80
+emphasis-marker = "*"
+strong-marker = "**"
+indentation = "    "
+```
+
+The formatting rule names match CLI flags. `include` lists directories to
+format in project mode, and `exclude` lists project-root-relative globs.
+Project mode walks whole included directories and ignores files matched by
+Git ignore rules.
+
+```sh
+fmtm --all --change-in-place
+fmtm --all --check
 ```
 
 ## Examples

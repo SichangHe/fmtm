@@ -1,0 +1,8 @@
+repos:
+  - repo: local
+    hooks:
+      - id: fmtm
+        name: fmtm
+        entry: cargo run --quiet -- --change-in-place --config-filter
+        language: system
+        types: [markdown]

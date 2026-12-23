@@ -1,53 +1,70 @@
-use std::{fs::File, io::*, path::PathBuf};
+use std::{
+    io::{stdin, stdout, BufReader, Read, Write},
+    path::{Path, PathBuf},
+};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::Parser;
-use fmtm::*;
-use markdown_fmt::Config;
+use fmtm::{
+    config::{FormatOverrides, ProjectConfig},
+    format_with_config,
+    project::{format_paths, format_project},
+};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_writer(stderr)
+        .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
     let app = App::parse();
-    let input = if let Some(filename) = &app.filename {
-        read_all(File::open(filename).with_context(|| format!("Cannot open {filename:?}"))?)
-            .with_context(|| format!("Cannot read {filename:?}"))?
-    } else {
-        read_all(stdin()).context("Cannot read StdIn")?
-    };
-
-    let max_width = match app.line_width {
-        0 => None,
-        w => Some(w),
-    };
-    let fixed_indentation = match app.indentation {
-        m if m.is_empty() => None,
-        m => Some(m.into()),
-    };
-    let config = Config {
-        max_width,
-        fixed_emphasis_marker: set_none_or_leak(app.emphasis_marker),
-        fixed_strong_marker: set_none_or_leak(app.strong_marker),
-        fixed_indentation,
-        ..Config::sichanghe_opinion()
-    };
-    let formatted = format_with_config(&input, config).context("Cannot format")?;
-
-    if let (true, Some(filename)) = (app.change_in_place, &app.filename) {
-        File::create(filename)
-            .with_context(|| format!("Cannot create {filename:?}"))?
-            .write_all(formatted.as_bytes())
-            .with_context(|| format!("Cannot write to {filename:?}"))?;
-    } else {
-        stdout()
-            .write_all(formatted.as_bytes())
-            .context("Cannot write to StdOut")?;
+    let overrides = app.format_overrides();
+    if app.all {
+        if !app.change_in_place && !app.check {
+            bail!("`--all` requires `--change-in-place` or `--check`");
+        }
+        let project = app.required_project_config(Path::new("."))?;
+        format_project(&project, &overrides, app.change_in_place, app.check)?;
+        return Ok(());
     }
 
+    let paths = app.input_paths()?;
+    if !paths.is_empty() {
+        if paths.len() != 1 && !app.change_in_place && !app.check {
+            bail!("Multiple input files require `--change-in-place` or `--check`");
+        }
+        let project = app.optional_project_config(&paths[0])?;
+        let settings = project
+            .as_ref()
+            .map(|project| project.settings.clone())
+            .unwrap_or_default();
+        let filter = match app.config_filter {
+            true => project.as_ref(),
+            false => None,
+        };
+        format_paths(
+            &paths,
+            &settings,
+            filter,
+            &overrides,
+            app.change_in_place,
+            app.check,
+        )?;
+        return Ok(());
+    }
+
+    let input = read_all(stdin()).context("Cannot read StdIn")?;
+    let project = app.optional_project_config(Path::new("."))?;
+    let settings = project
+        .as_ref()
+        .map(|project| project.settings.clone())
+        .unwrap_or_default();
+    let config = settings.format_config(&overrides);
+    let formatted = format_with_config(&input, config).context("Cannot format")?;
+    stdout()
+        .write_all(formatted.as_bytes())
+        .context("Cannot write to StdOut")?;
     Ok(())
 }
 
@@ -69,59 +86,103 @@ breaking lines on sensible punctuations and words to fit a line width.
 Like FMTT,
 FMTM formats its input to have lines shorter than the line width limit
 (if possible).
-It reads an input file or StdIn and prints the formatted text to StdOut.
-Like FMTT, FMTT only preserves leading spaces, not tabs.
+It reads input files or StdIn and prints the formatted text to StdOut.
+Like FMTT, FMTM only preserves leading spaces, not tabs.
 "#
 )]
 struct App {
     #[arg(
         short = 'w',
         long,
-        default_value = "80",
-        help = "Maximum line width limit. Preserve line lengths if set to 0."
+        help = "Maximum line width limit. Preserve line lengths if set to 0. [default: 80]"
     )]
-    line_width: usize,
+    line_width: Option<usize>,
 
     #[arg(short, long, help = "Name of input file; if omitted, read from StdIn.")]
     filename: Option<PathBuf>,
+
+    #[arg(value_name = "FILE", help = "Input file paths.")]
+    files: Vec<PathBuf>,
 
     #[arg(
         short,
         long,
         default_value = "false",
-        help = "If input file is provided, write output to it."
+        help = "If input files are provided, write output to them."
     )]
     change_in_place: bool,
 
+    #[arg(long, help = "Format files from the discovered fmtm project config.")]
+    all: bool,
+
     #[arg(
-        short,
         long,
-        default_value = "*",
-        help = r#"Marker for emphasis spans, or preserve the input if set to ""."#
+        conflicts_with = "change_in_place",
+        help = "Exit with an error if formatting would change files."
     )]
-    emphasis_marker: String,
+    check: bool,
+
+    #[arg(
+        long,
+        help = "Path to Cargo.toml, pyproject.toml, or package.json containing fmtm config."
+    )]
+    config: Option<PathBuf>,
+
+    #[arg(long, help = "Apply config include/exclude filters to input files.")]
+    config_filter: bool,
 
     #[arg(
         short,
         long,
-        default_value = "**",
-        help = r#"Marker for strong spans, or preserve the input if set to ""."#
+        help = r#"Marker for emphasis spans, or preserve the input if set to "". [default: *]"#
     )]
-    strong_marker: String,
+    emphasis_marker: Option<String>,
 
     #[arg(
         short,
         long,
-        default_value = "    ",
+        help = r#"Marker for strong spans, or preserve the input if set to "". [default: **]"#
+    )]
+    strong_marker: Option<String>,
+
+    #[arg(
+        short,
+        long,
         help = r#"Fixed indentation string,
-or calculate to align the beginning of content text in each list if set to ""."#
+or calculate to align the beginning of content text in each list if set to "". [default: "    "]"#
     )]
-    indentation: String,
+    indentation: Option<String>,
 }
 
-fn set_none_or_leak(s: String) -> Option<&'static str> {
-    match s.is_empty() {
-        true => None,
-        false => Some(&*s.leak()),
+impl App {
+    fn input_paths(&self) -> Result<Vec<PathBuf>> {
+        if self.filename.is_some() && !self.files.is_empty() {
+            bail!("Use either `--filename` or positional input files, not both");
+        }
+        Ok(match &self.filename {
+            Some(filename) => vec![filename.clone()],
+            None => self.files.clone(),
+        })
+    }
+
+    fn format_overrides(&self) -> FormatOverrides {
+        FormatOverrides {
+            line_width: self.line_width,
+            emphasis_marker: self.emphasis_marker.clone(),
+            strong_marker: self.strong_marker.clone(),
+            indentation: self.indentation.clone(),
+        }
+    }
+
+    fn optional_project_config(&self, start: &Path) -> Result<Option<ProjectConfig>> {
+        match &self.config {
+            Some(config) => ProjectConfig::from_path(config).map(Some),
+            None => ProjectConfig::discover(start),
+        }
+    }
+
+    fn required_project_config(&self, start: &Path) -> Result<ProjectConfig> {
+        self.optional_project_config(start)?
+            .context("No fmtm project config found")
     }
 }

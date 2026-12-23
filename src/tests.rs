@@ -4,6 +4,7 @@ use tracing_subscriber::EnvFilter;
 
 use super::*;
 
+mod config;
 mod format;
 
 fn init_tracing() {
