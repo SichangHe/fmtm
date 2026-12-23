@@ -221,8 +221,7 @@ fn commit_patch_keeps_unstaged_edits() {
 fn documents_that_cannot_be_formatted_safely_are_left_alone() {
     let repo = Repo::new();
     let html = "<div>\n  <p>hi</p>\n</div>\n";
-    let unstable = "- A list.\n    - And its nested list which contains a display math block:\n        \
-        $$\n        \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}\n        $$\n\nFollowed by a paragraph.\n";
+    let unstable = "1. A\n    - B\n\n          $$\n          x = 1\n          $$\n";
     let panics = "[é  é]: /u\n\n[é  é]\n";
     repo.write("docs/html.md", html);
     repo.write("docs/math.md", unstable);
