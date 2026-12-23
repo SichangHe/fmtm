@@ -116,8 +116,8 @@ fmtm --all --check
 
 `fmtm --staged` formats the Markdown about to be committed,
 within the folders of the project's `fmtm` table.
-It never touches text which is not being committed,
-and never stops a commit; see [`docs/staged.md`](/docs/staged.md).
+It never touches text which is not being committed, and never stops a commit;
+see [`docs/staged.md`](/docs/staged.md).
 
 Put this in `.githooks/pre-commit`, make it executable,
 
