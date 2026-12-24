@@ -202,10 +202,19 @@ fn split_blocks(input: &str) -> Vec<(&str, bool)> {
     // Whether the piece from each index on must stay as it is.
     let mut starts = BTreeMap::from([(0, false)]);
     let mut verbatim = Vec::new();
+    let mut was_paragraph = false;
     let mut depth = 0;
     for (event, range) in Parser::new_ext(input, all_extensions()).into_offset_iter() {
         if depth == 0 && !matches!(event, Event::End(_)) {
-            starts.insert(line_start(range.start), false);
+            // The formatter must see the text above a possible sign.
+            let is_sign = input[range.start..].starts_with(['+', '*'])
+                && matches!(event, Event::Start(Tag::List(None)))
+                && was_paragraph
+                && !input[..line_start(range.start)].ends_with("\n\n");
+            if !is_sign {
+                starts.insert(line_start(range.start), false);
+            }
+            was_paragraph = matches!(event, Event::Start(Tag::Paragraph));
         }
         match event {
             Event::Start(tag) => {

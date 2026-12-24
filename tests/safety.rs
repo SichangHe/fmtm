@@ -122,6 +122,7 @@ fn syntax_of_pandoc_quarto_and_mdbook_keeps_its_lines() {
     }
     for sum in [
         "The offset is\n+ 5 degrees.\n",
+        "The offset is\n+ 5 degrees.\n\n::: {.note}\na\n+ b\n:::\n",
         "$$\na = 1 % first\n+ b $$\n",
     ] {
         assert_eq!(formatted(sum, 80, "    "), sum);
