@@ -38,8 +38,9 @@ Details:
 1. Format all of the text again and again until nothing changes.
     If the meaning is the same, this is the result.
 1. Else do so for each outermost piece, e.g.
-    a paragraph or a whole list, and leave those as they are for which
-    it fails, crashes or never settles.
+    a paragraph or a list, and if that fails, crashes or never settles for
+    a list, for each of its outermost items.
+    Leave those as they are for which it still fails.
 1. Pieces can be right alone and wrong together: lists with
     different markers next to each other become one list if
     both get the same marker.
@@ -55,7 +56,7 @@ Details:
     a changed document do.
 - Text with the characters U+0000 or U+0001 or
     lone carriage returns is returned as it is.
-- A byte order mark is kept.
+- A byte order mark is kept, with empty lines right after it.
 
 ## Syntax of Pandoc, Quarto and mdBook
 
@@ -71,9 +72,35 @@ The formatter keeps it by rules of its own (`src/foreign.rs`):
     lines which are only `{{…}}`.
 - No line breaks within `{{…}}`, nor before text which would start one of
     the above.
+- LaTeX from `\begin{…}` to `\end{…}`, a title in lines after `%` or
+    above `...`, and tables of Pandoc without `|` stay as they are, with
+    all empty lines.
 - A `+` right below text stays `+`, as it may be a sign and not a list.
 - In a list item, divs and grid tables are indented by the width of
     the list marker, as Pandoc needs, not by the usual indentation.
+
+### Documents for Pandoc
+
+Pandoc reads some text unlike all other parsers, so
+following it everywhere would change the style of other documents.
+These rules hold only if a file ends in `.qmd` or `.Rmd`, `--pandoc` or
+`pandoc = true` is given, or the text has signs of Pandoc: `:::`, `{{< … >}}`,
+notebook cells such as `{r}`, attributes such as `){.class}`, a title in
+lines after `%`, or `format`, `output` or `bibliography` in its front matter.
+
+- A list right below text is text to Pandoc.
+    Its markers and numbers stay, and if it has empty lines, all of it.
+    So does a quote right below text.
+- `1)` stays, and wide tables keep their source, as it sets the widths of
+    the columns.
+- No line breaks in code spans, quoted attributes and before link titles.
+- No new line starts with `(1)`, `B)` or `@label.`, which could start a list.
+- Code right below text in a list item is indented by the width of
+    the list marker.
+- Emphasis in emphasis keeps its marker.
+- Code right below HTML stays as it is.
+- Blocks indented below an item which only Pandoc knows, notebook cells with
+    odd fences, and lines of LaTeX commands stay as they are.
 
 `tests/safety.rs` has an example of each.
 
@@ -89,12 +116,7 @@ look for them in a folder of documents or in generated ones.
 - Punctuation in surplus table cells and in definitions which
     nothing uses is kept by the formatter, but not checked.
 - Lists and quotes nested over 100 levels deep are returned as they are.
-- Not kept: Pandoc's tables with several lines per row and
-    empty lines between.
-- Pandoc reads a list right below text, without an empty line, as text.
-    Such a list is formatted as a list, as elsewhere, e.g.
-    all its numbers become the first one.
-- Pandoc shows a line break in a code span in a list as several spaces.
-- A list is one piece, so one fault in a long list leaves all of it.
+- One fault in an outermost list item leaves all of that item.
+- A hard line break at the end of a list item, which only Pandoc shows, goes.
 - A stack overflow cannot be caught.
     `--staged` therefore formats in a child process.

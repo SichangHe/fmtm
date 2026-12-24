@@ -56,6 +56,7 @@ fn odd_documents_keep_their_meaning() {
         "Results:\na | b\n--|--\n1 | 2\n",
         "\n---\na:  1\n---\ntext\n",
         "\n\u{feff}# a\n",
+        "\u{feff}\n\n*  a\n===\n",
         "- a\n  - b\n <b> \n\n  c\n",
     ] {
         assert_safe(doc);
@@ -134,7 +135,7 @@ fn text_in_and_around_divs_is_formatted() {
     let doc =
         "::: {.note}\nsome words\nand more\n*  a\n*  b\n:::\nlast\nwords\n\n```\n::: a\n```\n";
     let expected =
-        "::: {.note}\nsome words and more\n- a\n- b\n:::\nlast words\n\n```\n::: a\n```\n";
+        "::: {.note}\nsome words and more\n* a\n* b\n:::\nlast words\n\n```\n::: a\n```\n";
     assert_eq!(formatted(doc, 80, "    "), expected);
 }
 
@@ -153,4 +154,106 @@ fn line_breaks_never_start_foreign_syntax() {
         }
         assert_eq!(formatted(&once, line_width, "    "), once);
     }
+}
+
+#[test]
+fn tables_of_pandoc_with_rows_of_several_lines_stay() {
+    for doc in [
+        "-------------\n A      B\n------ ------\n one    two\n three  four\n\n\
+         five   six\n-------------\n",
+        "------ ------\n one    two\n three  four\n\n five   six\n------ ------\n",
+        "- a\n\n  ------ ------\n   one    two\n   three  four\n\n   five   six\n  \
+         ------ ------\n- b\n",
+    ] {
+        assert_kept(doc);
+        assert_safe(doc);
+    }
+    let after = format!("{}\n\nsome\nwords\n", "a b\n--- ---\n1 2");
+    let expected = "a b\n--- ---\n1 2\n\nsome words\n";
+    assert_eq!(formatted(&after, 80, "    "), expected);
+}
+
+#[test]
+fn syntax_which_only_pandoc_knows_stays_there() {
+    for doc in [
+        "% Title\n% Author\n\ntext\n",
+        "---\ntitle:  a\nb:\n- c\n...\n\ntext\n",
+        "::: x\n:::\n\n- a\n  ```\n  b\n  ```\n",
+        "::: x\n:::\n\n- how to:\n    a. b\n    B) c\n    (1) d\n",
+        "::: x\n:::\n\n# C# #\n",
+        "::: x\n:::\n\na. b\n\n    1. c\n\n    2. d\n\nb. e\n",
+        "::: x\n:::\n\n> | a\n> | b\n>   c\n",
+        "::: x\n:::\n\n> --- [a](b)\n",
+        "::: x\n:::\n\n| a |\n| - |\n| 1 |\n: Caption\n",
+        "::: x\n:::\n\n\\index{a}\n\\index{b}\n",
+        "::: x\n:::\n\n_a *b* c_\n",
+        "::: x\n:::\n\n`f`:\n1. a\n2. b\n",
+        "::: x\n:::\n\nf:\n1. a\n\n   b\n2. c\n",
+        "::: x\n:::\n\n*a _b_ c*\n",
+        "::: x\n:::\n\na. b\n\n   1. c\n\n        A. d\n\n   2. e\n",
+        "```{r, alt=\"`a`\"}\nb\nc +\n  d\n```\n",
+        "- a\n\n  ```{r}\nb\nc\n  ```\n",
+        "````\n```{r, alt=\"`a`\"}\nb\n```\n````\n",
+        "::: x\n:::\n\n\\index{a}\ntext\n",
+        "\\begin{align}\n  \\phi _{X} & = \\int _{0}\n  + 1 \\\\\n\\end{align}\n",
+        "::: x\n:::\n\nA.  b\n    i.  c\n        #. d\n",
+        "::: x\n:::\n\nsaid:\n> a\n> b\n",
+        "<center>\n```{r}\nb\nc\n\nd\n```\n</center>\n",
+        "::: x\n:::\n\n1. a\n(d) b\n",
+        "::: x\n:::\n\n<b>\n````r\na\n\nb +\n  c\n````\n</b>\n\nd\n",
+        "```{r}\na\n```\n<p>\nb\n</p>\n```{r}\nc +\n  d\n```\n",
+        "::: x\n:::\n\n1.  a\n\n    ::: {.b}\n    -   c\n    :::\n    ::: {.d}\n    -   e\n    :::\n",
+        "::: x\n:::\n\n\\vfill\n\\clearpage\n",
+        "[\\hat{b}_1 = \\sum_{i=1}^n a}_i\n",
+        "_a [b](c){target=\"_blank\"}._\n",
+    ] {
+        assert_eq!(formatted(doc, 80, "    "), doc);
+        assert_safe(doc);
+    }
+    let doc = "::: x\n:::\n\n- as shown in @fig-a. More (1) words (ii) and @b.\n";
+    for line_width in 1..40 {
+        let once = formatted(doc, line_width, "    ");
+        for start in ["@fig", "(1)", "(ii)", "@b"] {
+            assert!(
+                !once.lines().any(|line| line.trim().starts_with(start)),
+                "{once}"
+            );
+        }
+    }
+}
+
+/// Pandoc takes a list right below text for text.
+#[test]
+fn numbers_below_text_stay_for_pandoc_only() {
+    let list = "Do\n1. a\n2. b\n\nor\n- c\n* d\n";
+    assert_eq!(
+        formatted(&format!("{list}\n::: x\n:::\n"), 80, "    "),
+        format!("{list}\n::: x\n:::\n")
+    );
+    assert_eq!(
+        formatted(list, 80, "    "),
+        "Do\n1. a\n1. b\n\nor\n- c\n+ d\n"
+    );
+    assert_eq!(formatted("1) a\n2) b\n", 80, "    "), "1. a\n1. b\n");
+    let doc = "::: x\n:::\n\n1) a\n2) b\n";
+    assert_eq!(formatted(doc, 80, "    "), "::: x\n:::\n\n1) a\n1) b\n");
+}
+
+#[test]
+fn code_and_quoted_attributes_are_not_broken_for_pandoc() {
+    let doc = "::: x\n:::\n\n- some `code of words`{.r} ![i](u){fig-alt=\"a \\\" b c\" .d}\n";
+    let once = formatted(doc, 1, "    ");
+    assert!(once.contains("`code of words`"), "{once}");
+    assert!(once.contains("\"a \\\" b c\""), "{once}");
+    let doc = "::: x\n:::\n\n[a](/u \"b\")\n";
+    assert_eq!(formatted(doc, 1, "    "), doc);
+}
+
+/// One item which cannot be formatted does not keep the others from it.
+#[test]
+fn only_the_unsafe_item_is_left_as_it_is() {
+    let table = "\n  --- ---\n  1   2\n\n  3   4\n  --- ---\n";
+    let doc = format!("*  one\n* two\n{table}*  three\n   words\n");
+    let expected = format!("- one\n- two\n{table}- three words\n");
+    assert_eq!(formatted(&doc, 80, "    "), expected);
 }

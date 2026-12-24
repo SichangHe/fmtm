@@ -340,6 +340,9 @@ fn child_args(config: &Path, overrides: &FormatOverrides) -> Vec<OsString> {
             args.push(format!("{flag}={value}").into());
         }
     }
+    if overrides.pandoc {
+        args.push("--pandoc".into());
+    }
     args
 }
 

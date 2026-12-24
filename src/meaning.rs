@@ -29,6 +29,8 @@ pub fn difference(old: &str, new: &str) -> Option<Difference> {
     if old == new {
         return None;
     }
+    // `comrak` gives code its line ends, which browsers do not show.
+    let (old, new) = (&old.replace("\r\n", "\n"), &new.replace("\r\n", "\n"));
     if !characters(old).eq(characters(new)) {
         return Some(Difference::Characters);
     }

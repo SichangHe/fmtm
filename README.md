@@ -84,6 +84,9 @@ Options:
           Fixed indentation string,
           or calculate to align the beginning of content text in each list if set to "". [default: "    "]
 
+      --pandoc
+          Take the input as Markdown for Pandoc, e.g. in Quarto; without this, only if the input has syntax which only Pandoc knows.
+
   -h, --help
           Print help (see a summary with '-h')
 
@@ -109,6 +112,8 @@ indentation = "    "
 ```
 
 The formatting rule names match CLI flags.
+`pandoc = true` is for Quarto and R Markdown whose files do not end in `.qmd`
+or `.Rmd`.
 `include` lists directories to format in project mode, and `exclude`
 lists project-root-relative globs.
 Project mode walks whole included directories and ignores files matched by

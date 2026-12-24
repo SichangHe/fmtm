@@ -16,6 +16,9 @@ pub use markdown_fmt::Config;
 pub type FmttExternalFormatter =
     FormatterCombination<PreservingBuffer, TrimTo4Indent, TrimTo4Indent, FmttParagraph>;
 
+type PandocExternalFormatter =
+    FormatterCombination<PreservingBuffer, TrimTo4Indent, TrimTo4Indent, FmttParagraph<true>>;
+
 /// Format a markdown string with the given line width and
 /// default configuration.
 pub fn format(input: &str, line_width: Option<usize>) -> Result<String, std::fmt::Error> {
@@ -38,8 +41,16 @@ pub fn format_with_config(input: &str, config: Config) -> Result<String, std::fm
 /// Format without checking the result. For finding faults of the formatter.
 #[doc(hidden)]
 pub fn format_unchecked(input: &str, config: Config) -> Result<String, std::fmt::Error> {
-    <MarkdownFormatter<FmttExternalFormatter>>::with_config_and_external_formatter(config)
-        .format(input)
+    match config.is_pandoc {
+        true => {
+            <MarkdownFormatter<PandocExternalFormatter>>::with_config_and_external_formatter(config)
+                .format(input)
+        }
+        false => {
+            <MarkdownFormatter<FmttExternalFormatter>>::with_config_and_external_formatter(config)
+                .format(input)
+        }
+    }
 }
 
 #[cfg(test)]

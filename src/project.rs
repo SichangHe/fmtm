@@ -9,7 +9,7 @@ use ignore::WalkBuilder;
 
 use crate::{
     config::{path_key, FmtmConfig, FormatOverrides, ProjectConfig},
-    format_with_config,
+    format_with_config, Config,
 };
 
 #[derive(Debug, Default)]
@@ -59,7 +59,8 @@ pub fn format_paths(
         }
         report.n_files += 1;
         let input = fs::read_to_string(path).with_context(|| format!("Cannot read {path:?}"))?;
-        let formatted = format_with_config(&input, config.clone()).context("Cannot format")?;
+        let formatted =
+            format_with_config(&input, config_for(path, &config)).context("Cannot format")?;
         let changed = formatted != input;
         if check {
             if changed {
@@ -84,6 +85,15 @@ pub fn format_paths(
         bail!("{} file(s) need formatting", report.n_changed);
     }
     Ok(report)
+}
+
+/// Quarto and R Markdown always use Pandoc.
+fn config_for(path: &Path, config: &Config) -> Config {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    Config {
+        is_pandoc: config.is_pandoc || matches!(extension, Some("qmd" | "Rmd" | "rmd")),
+        ..config.clone()
+    }
 }
 
 /// Write in place, which keeps links and permissions.

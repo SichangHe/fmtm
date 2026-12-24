@@ -168,6 +168,13 @@ struct App {
 or calculate to align the beginning of content text in each list if set to "". [default: "    "]"#
     )]
     indentation: Option<String>,
+
+    #[arg(
+        long,
+        help = "Take the input as Markdown for Pandoc, e.g. in Quarto; \
+            without this, only if the input has syntax which only Pandoc knows."
+    )]
+    pandoc: bool,
 }
 
 impl App {
@@ -187,6 +194,7 @@ impl App {
             emphasis_marker: self.emphasis_marker.clone(),
             strong_marker: self.strong_marker.clone(),
             indentation: self.indentation.clone(),
+            pandoc: self.pandoc,
         }
     }
 

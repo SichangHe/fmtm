@@ -17,13 +17,15 @@ const MAX_WRAPS: usize = 64;
 
 /// A [`ExternalFormatter`] that uses the FMTT to format Markdown paragraphs.
 /// If the line width is not specified, do not format.
-pub struct FmttParagraph {
+/// If `IS_PANDOC`, no line breaks in code spans and quoted attributes, because
+/// Pandoc shows the indentation of the next line there.
+pub struct FmttParagraph<const IS_PANDOC: bool = false> {
     line_width: Option<usize>,
     buffer: String,
     hard_break_points: Vec<usize>,
 }
 
-impl Write for FmttParagraph {
+impl<const IS_PANDOC: bool> Write for FmttParagraph<IS_PANDOC> {
     fn write_str(&mut self, s: &str) -> std::fmt::Result {
         trace!(s, "FmttParagraph::write_str");
         match s {
@@ -46,7 +48,7 @@ impl Write for FmttParagraph {
     }
 }
 
-impl FmttParagraph {
+impl<const IS_PANDOC: bool> FmttParagraph<IS_PANDOC> {
     fn push_with_fixed_space(&mut self, text: &str) {
         self.buffer.push_str(text);
         self.buffer.push(FIXED_SPACE);
@@ -58,7 +60,7 @@ fn is_hard_break_of_spaces(text: &str) -> bool {
         .is_some_and(|spaces| spaces.len() >= 2 && spaces.bytes().all(|byte| byte == b' '))
 }
 
-impl ExternalFormatter for FmttParagraph {
+impl<const IS_PANDOC: bool> ExternalFormatter for FmttParagraph<IS_PANDOC> {
     fn new(_buffer_type: BufferType, max_width: Option<usize>, capacity: usize) -> Self {
         Self {
             line_width: max_width,
@@ -84,16 +86,20 @@ impl ExternalFormatter for FmttParagraph {
         let Some(line_width) = line_width else {
             return buffer.replace(FIXED_SPACE, " ");
         };
-        if foreign::has_fixed_lines(&buffer.replace(FIXED_SPACE, " ")) {
+        if foreign::has_fixed_lines(&buffer.replace(FIXED_SPACE, " "), IS_PANDOC) {
             return buffer.replace(FIXED_SPACE, " ");
         }
-        fix_spaces_in_code(&mut buffer);
+        fix_spaces_in_code(&mut buffer, IS_PANDOC);
+        if IS_PANDOC {
+            fix_spaces_in_attributes(&mut buffer);
+            fix_space_before_titles(&mut buffer);
+        }
         fix_spaces_in_braces(&mut buffer);
         let chunk_border_indices = hard_break_points.iter().copied();
         once(0)
             .chain(chunk_border_indices.clone())
             .zip(chunk_border_indices.chain(once(buffer.len())))
-            .map(|(start, end)| wrap(&buffer[start..end], line_width))
+            .map(|(start, end)| wrap(&buffer[start..end], line_width, IS_PANDOC))
             .collect::<String>()
             .replace(FIXED_SPACE, " ")
             .replace(FIXED_TAB, "\t")
@@ -102,12 +108,12 @@ impl ExternalFormatter for FmttParagraph {
 
 /// Wrap `text` without line breaks which would change its meaning,
 /// e.g. before a `-`, which would start a list.
-fn wrap(text: &str, line_width: usize) -> String {
+fn wrap(text: &str, line_width: usize, is_pandoc: bool) -> String {
     let paragraph_starts = Default::default();
     let mut text = text.to_owned();
     for _ in 0..MAX_WRAPS {
         let wrapped = format(&text, line_width, Hanging::Hang, &paragraph_starts).join("");
-        let words = words_after_harmful_breaks(&wrapped);
+        let words = words_after_harmful_breaks(&wrapped, is_pandoc);
         if words.is_empty() {
             return wrapped;
         }
@@ -117,7 +123,7 @@ fn wrap(text: &str, line_width: usize) -> String {
 }
 
 /// Indices of the words which must not start their line.
-fn words_after_harmful_breaks(wrapped: &str) -> Vec<usize> {
+fn words_after_harmful_breaks(wrapped: &str, is_pandoc: bool) -> Vec<usize> {
     let mut result = Vec::new();
     let mut n_words = 0;
     let mut previous: Option<&str> = None;
@@ -126,7 +132,7 @@ fn words_after_harmful_breaks(wrapped: &str) -> Vec<usize> {
             let line = line.trim_start_matches(' ');
             ends_with_hard_break(previous)
                 || interrupts_paragraph(line)
-                || foreign::starts_foreign_block(&line.replace(FIXED_SPACE, " "))
+                || foreign::starts_foreign_block(&line.replace(FIXED_SPACE, " "), is_pandoc)
         });
         if is_harmful {
             result.push(n_words);
@@ -175,8 +181,9 @@ fn fix_space_before(text: &mut String, words: &[usize]) {
     *text = result;
 }
 
-/// Keep runs of several spaces in code spans, where they count.
-fn fix_spaces_in_code(text: &mut String) {
+/// Keep runs of several spaces in code spans, where they count, or
+/// `all_spaces`.
+fn fix_spaces_in_code(text: &mut String, all_spaces: bool) {
     let mut result = String::with_capacity(text.len());
     let mut rest = text.as_str();
     while let Some(start) = rest.find(['`', '\\']) {
@@ -192,7 +199,10 @@ fn fix_spaces_in_code(text: &mut String) {
         result.push_str(before);
         rest = left;
         if let Some(end) = find_ticks(rest, n_ticks) {
-            push_code(&mut result, &rest[..end]);
+            match all_spaces {
+                true => push_fixed(&mut result, &rest[..end]),
+                false => push_code(&mut result, &rest[..end]),
+            }
             result.push_str(&rest[end..end + n_ticks]);
             rest = &rest[end + n_ticks..];
         }
@@ -218,6 +228,82 @@ fn fix_spaces_in_braces(text: &mut String) {
     }
     result.push_str(rest);
     *text = result;
+}
+
+/// Keep quoted attributes on one line, e.g. `{fig-alt="a b"}` after an image.
+fn fix_spaces_in_attributes(text: &mut String) {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find('{') {
+        let (before, left) = rest.split_at(start + 1);
+        result.push_str(before);
+        rest = left;
+        if !before[..start].ends_with([')', ']', '`']) {
+            continue;
+        }
+        while let Some(quote) = rest.find(['"', '}']) {
+            let (before, left) = rest.split_at(quote + 1);
+            result.push_str(before);
+            rest = left;
+            let Some(end) = find_quote(rest).filter(|_| before.ends_with('"')) else {
+                break;
+            };
+            push_fixed(&mut result, &rest[..end]);
+            result.push('"');
+            rest = &rest[end + 1..];
+        }
+    }
+    result.push_str(rest);
+    *text = result;
+}
+
+/// Keep the title of a link on the line of its URL, e.g. `[a](/u "title")`.
+fn fix_space_before_titles(text: &mut String) {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("](") {
+        let url_end = rest[start..]
+            .find(|char: char| char.is_ascii_whitespace() || char == ')')
+            .map_or(rest.len(), |length| start + length);
+        let (before, left) = rest.split_at(url_end);
+        result.push_str(before);
+        rest = left;
+        let title = rest.trim_start();
+        if title.len() < rest.len() && title.starts_with(['"', '\'']) {
+            result.push(FIXED_SPACE);
+            rest = title;
+        }
+    }
+    result.push_str(rest);
+    *text = result;
+}
+
+/// Where the first `"` without a `\` before it is.
+fn find_quote(text: &str) -> Option<usize> {
+    let mut is_escaped = false;
+    text.char_indices().find_map(|(index, char)| {
+        let is_end = char == '"' && !is_escaped;
+        is_escaped = char == '\\' && !is_escaped;
+        is_end.then_some(index)
+    })
+}
+
+/// Join the lines of `text`, and allow no line breaks in it.
+fn push_fixed(result: &mut String, text: &str) {
+    for (index, line) in text.split('\n').enumerate() {
+        let line = match index {
+            0 => line,
+            _ => {
+                result.push(FIXED_SPACE);
+                line.trim_start_matches(' ')
+            }
+        };
+        result.extend(line.chars().map(|char| match char {
+            ' ' => FIXED_SPACE,
+            '\t' => FIXED_TAB,
+            _ => char,
+        }));
+    }
 }
 
 fn count_ticks(text: &str) -> usize {

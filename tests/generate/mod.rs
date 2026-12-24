@@ -70,7 +70,7 @@ const WORDS: [&str; 64] = [
     "a\u{a0}b",
 ];
 
-const BLOCKS: [&str; 41] = [
+const BLOCKS: [&str; 45] = [
     "# Title #\n",
     "Set\next\n===\n",
     "Title\n---\n",
@@ -112,6 +112,10 @@ const BLOCKS: [&str; 41] = [
     " ----  ---\n a     b\n ----  ---\n",
     "+---+\n| a |\n+===+\n",
     "(@) one\n(@) two\n",
+    "------- ---\n a      b\n c      d\n\n e      f\n------- ---\n",
+    "a. one\n    i. two\n",
+    "```{r}\nx\n```\n",
+    "![i](u){.c alt=\"a  b\"}\n",
 ];
 
 const MARKERS: [&str; 9] = [

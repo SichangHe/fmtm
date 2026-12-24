@@ -54,6 +54,12 @@ pub(crate) fn format_safely(input: &str, config: &Config) -> String {
         Some(text) => ("\u{feff}", text),
         None => ("", input),
     };
+    // Without the empty lines after the mark, it would join the text.
+    let n_empty = match bom.is_empty() {
+        true => 0,
+        false => text.len() - text.trim_start_matches(['\r', '\n']).len(),
+    };
+    let (empty_lines, text) = text.split_at(n_empty);
     if text.contains(PLACEHOLDERS) {
         return input.into();
     }
@@ -62,6 +68,10 @@ pub(crate) fn format_safely(input: &str, config: &Config) -> String {
     if unix.contains('\r') {
         return input.into();
     }
+    let config = &Config {
+        is_pandoc: config.is_pandoc || foreign::is_pandoc(&unix),
+        ..config.clone()
+    };
     let formatted = catch_panic(|| match depth(&unix) > MAX_DEPTH {
         true => unix.clone(),
         false => format_unix(&unix, config),
@@ -74,7 +84,7 @@ pub(crate) fn format_safely(input: &str, config: &Config) -> String {
         true => formatted.replace('\n', "\r\n"),
         false => formatted,
     };
-    format!("{bom}{formatted}")
+    format!("{bom}{empty_lines}{formatted}")
 }
 
 fn format_unix(input: &str, config: &Config) -> String {
@@ -95,31 +105,96 @@ fn format_unix(input: &str, config: &Config) -> String {
 
 /// Format as much of `input` as keeps its meaning.
 fn format_round(input: &str, config: &Config) -> String {
-    let sources = split_blocks(input);
-    if !sources.iter().any(|(_, is_fixed)| *is_fixed) {
+    let sources = split_blocks(input, config.is_pandoc);
+    if !sources
+        .iter()
+        .any(|(_, handling)| *handling != Handling::Format)
+    {
         if let Some(formatted) = format_settled(input, config) {
             return formatted;
         }
     }
     let pieces: Vec<_> = sources
         .into_iter()
-        .map(|(source, is_fixed)| {
-            let body = source.trim_end();
-            let formatted = match is_fixed || body.is_empty() {
-                true => None,
-                false => format_settled(body, config),
-            };
-            if formatted.is_none() && !is_fixed && !body.is_empty() {
-                info!(body, "left as it is");
-            }
-            let gap = source[body.len()..].matches('\n');
-            Piece {
-                source,
-                formatted: formatted.map(|text| text + &gap.collect::<String>()),
-            }
+        .map(|(source, handling)| {
+            Piece::new(source, |body| {
+                let formatted = match handling {
+                    Handling::Format => {
+                        format_settled(body, config).or_else(|| format_items(body, config))
+                    }
+                    Handling::ItemByItem => format_items(body, config),
+                    Handling::Keep => return None,
+                };
+                if formatted.is_none() {
+                    info!(body, "left as it is");
+                }
+                formatted
+            })
         })
         .collect();
     combine(input, &pieces)
+}
+
+/// Format the items of a list one by one, so a fault in one costs only that one.
+/// `None` if `list` is no list or nothing changes.
+fn format_items(list: &str, config: &Config) -> Option<String> {
+    let mut starts = Vec::new();
+    let mut depth = 0;
+    let mut first_number = None;
+    for (event, range) in Parser::new_ext(list, all_extensions()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                match (depth, tag) {
+                    (0, Tag::List(number)) if starts.is_empty() => first_number = number,
+                    (0, _) => return None,
+                    (1, Tag::Item) => starts.push(range.start),
+                    _ => {}
+                }
+                depth += 1;
+            }
+            Event::End(_) => depth -= 1,
+            _ if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    // The first piece has the indentation too.
+    *starts.first_mut()? = 0;
+    let ends = starts.iter().copied().skip(1).chain([list.len()]);
+    let pieces: Vec<_> = starts
+        .iter()
+        .zip(ends)
+        .map(|(start, end)| {
+            Piece::new(&list[*start..end], |body| {
+                let item = with_marker(body, first_number, config);
+                let has_block = !foreign::blocks_of_pandoc(body, |_| false).is_empty();
+                let formatted = match has_block {
+                    true => None,
+                    false => format_settled(&item, config),
+                };
+                Some(formatted.unwrap_or(item))
+            })
+        })
+        .collect();
+    let formatted = combine(list, &pieces);
+    (formatted != list).then_some(formatted)
+}
+
+/// Give the list `item` the marker which formatting its whole list would, if
+/// that has the same width.
+fn with_marker(item: &str, first_number: Option<u64>, config: &Config) -> String {
+    let indentation = item.len() - item.trim_start().len();
+    let (indentation, item) = item.split_at(indentation);
+    let marker_width = item.find(char::is_whitespace).unwrap_or(item.len());
+    let (marker, content) = item.split_at(marker_width);
+    let new_marker = match first_number {
+        None => "-".into(),
+        Some(_) if config.is_pandoc => marker.into(),
+        Some(number) => format!("{number}."),
+    };
+    match new_marker.len() == marker.len() {
+        true => format!("{indentation}{new_marker}{content}"),
+        false => format!("{indentation}{item}"),
+    }
 }
 
 /// Format until nothing changes; `None` if that fails or changes the meaning.
@@ -153,9 +228,35 @@ fn depth(input: &str) -> usize {
     depths.max().unwrap_or(0)
 }
 
+/// How to format a piece.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Handling {
+    #[default]
+    Format,
+    /// A list with an item which must stay as it is.
+    ItemByItem,
+    Keep,
+}
+
 struct Piece<'a> {
     source: &'a str,
     formatted: Option<String>,
+}
+
+impl<'a> Piece<'a> {
+    /// `format` gets the `source` without the space at its end, which stays.
+    fn new(source: &'a str, format: impl FnOnce(&str) -> Option<String>) -> Self {
+        let body = source.trim_end();
+        let formatted = match body.is_empty() {
+            true => None,
+            false => format(body),
+        };
+        let gap = source[body.len()..].matches('\n');
+        Self {
+            source,
+            formatted: formatted.map(|text| text + &gap.collect::<String>()),
+        }
+    }
 }
 
 /// Join the pieces, formatted if that keeps the meaning of all of `input`:
@@ -192,27 +293,58 @@ fn combine(input: &str, pieces: &[Piece<'_>]) -> String {
 
 /// Split before the first line of each outermost block, e.g. paragraph or list,
 /// and around the fences of Pandoc's divs and its tables without `|`.
-/// Also tell for each piece whether it must stay as it is.
-fn split_blocks(input: &str) -> Vec<(&str, bool)> {
+/// Also tell how to format each piece.
+fn split_blocks(input: &str, is_pandoc: bool) -> Vec<(&str, Handling)> {
     let line_start = |index| {
         input[..index]
             .rfind('\n')
             .map_or(0, |newline: usize| newline + 1)
     };
-    // Whether the piece from each index on must stay as it is.
-    let mut starts = BTreeMap::from([(0, false)]);
+    // How to format the piece from each index on.
+    let mut starts = BTreeMap::from([(0, Handling::Format)]);
     let mut verbatim = Vec::new();
     let mut was_paragraph = false;
+    let mut may_have_children = false;
+    let mut paragraph_start = 0;
     let mut depth = 0;
     for (event, range) in Parser::new_ext(input, all_extensions()).into_offset_iter() {
         if depth == 0 && !matches!(event, Event::End(_)) {
             // The formatter must see the text above a possible sign.
-            let is_sign = input[range.start..].starts_with(['+', '*'])
-                && matches!(event, Event::Start(Tag::List(None)))
+            let is_sign = (is_pandoc || input[range.start..].starts_with(['+', '*']))
+                && matches!(event, Event::Start(Tag::List(_)))
                 && was_paragraph
                 && !input[..line_start(range.start)].ends_with("\n\n");
+            let source = &input[range.clone()];
+            let is_child =
+                may_have_children && input[line_start(range.start)..].starts_with([' ', '\t']);
+            if !is_child {
+                may_have_children = is_pandoc
+                    && matches!(event, Event::Start(Tag::Paragraph))
+                    && foreign::may_have_children(source);
+            }
+            // Pandoc takes a list right below text for text, but not its later paragraphs.
+            if is_sign && is_pandoc && source.contains("\n\n") {
+                starts.insert(paragraph_start, Handling::Keep);
+            }
+            paragraph_start = line_start(range.start);
+            let is_fixed = is_child
+                || is_pandoc
+                    && match event {
+                        // Pandoc takes a quote right below text for text.
+                        Event::Start(Tag::BlockQuote(_)) => {
+                            let above = &input[..line_start(range.start)];
+                            (!above.is_empty() && !above.ends_with("\n\n"))
+                                || foreign::has_nested_items(source)
+                        }
+                        Event::Start(Tag::Paragraph) => foreign::has_nested_items(source),
+                        _ => false,
+                    };
             if !is_sign {
-                starts.insert(line_start(range.start), false);
+                let handling = match is_fixed {
+                    true => Handling::Keep,
+                    false => Handling::Format,
+                };
+                starts.insert(line_start(range.start), handling);
             }
             was_paragraph = matches!(event, Event::Start(Tag::Paragraph));
         }
@@ -227,36 +359,49 @@ fn split_blocks(input: &str) -> Vec<(&str, bool)> {
             _ => {}
         }
     }
-    let mut start = 0;
-    let mut table_start = 0;
-    let mut has_columns = false;
     let mut verbatim = verbatim.into_iter().peekable();
+    let mut is_verbatim = move |start| {
+        while verbatim.next_if(|range| range.end <= start).is_some() {}
+        verbatim.peek().is_some_and(|range| range.start < start)
+    };
+    let blocks = foreign::blocks_of_pandoc(input, is_verbatim.clone());
+    let mut start = 0;
     for line in input.split_inclusive('\n') {
         let end = start + line.len();
-        while verbatim.next_if(|range| range.end <= start).is_some() {}
-        let is_verbatim = verbatim.peek().is_some_and(|range| range.start <= start);
-        if foreign::is_fence(line) && !is_verbatim {
-            starts.insert(start, true);
+        if foreign::is_fence(line) && !is_verbatim(start) {
+            starts.insert(start, Handling::Keep);
             starts.entry(end).or_default();
-        }
-        has_columns |= foreign::is_dashes_in_columns(line) && !is_verbatim;
-        let is_blank = line.trim().is_empty();
-        if has_columns && (is_blank || end == input.len()) {
-            starts.retain(|index, _| *index <= table_start || *index >= end);
-            starts.insert(table_start, true);
-            starts.entry(end).or_default();
-        }
-        if is_blank {
-            table_start = end;
-            has_columns = false;
         }
         start = end;
+    }
+    if let Some(end) = foreign::title_block_end(input) {
+        starts.retain(|index, _| *index >= end);
+        starts.insert(0, Handling::Keep);
+        starts.entry(end).or_default();
+    }
+    for block in blocks {
+        let outer = starts.range(..=block.start).next_back();
+        let outer_start = outer.map_or(0, |(start, _)| *start);
+        // A block in a list stays with its list.
+        let is_nested = !input[block.clone()].starts_with(['<', '`', '\\', '|', '-', '+'])
+            && input[outer_start..block.start]
+                .trim_start()
+                .starts_with(|char: char| "-+*".contains(char) || char.is_ascii_digit());
+        let (start, handling) = match is_nested {
+            true => (outer_start, Handling::ItemByItem),
+            false => (block.start, Handling::Keep),
+        };
+        starts.retain(|index, _| *index <= start || *index >= block.end);
+        starts.insert(start, handling);
+        if !is_nested {
+            starts.entry(block.end).or_default();
+        }
     }
     let ends = starts.keys().copied().skip(1).chain([input.len()]);
     starts
         .iter()
         .zip(ends)
-        .map(|((start, is_fixed), end)| (&input[*start..end], *is_fixed))
+        .map(|((start, handling), end)| (&input[*start..end], *handling))
         .filter(|(source, _)| !source.is_empty())
         .collect()
 }

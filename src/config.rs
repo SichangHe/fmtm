@@ -23,6 +23,8 @@ pub struct FmtmConfig {
     pub emphasis_marker: Option<String>,
     pub strong_marker: Option<String>,
     pub indentation: Option<String>,
+    /// Whether the documents are for Pandoc; if not set, those with its syntax are.
+    pub pandoc: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -31,6 +33,7 @@ pub struct FormatOverrides {
     pub emphasis_marker: Option<String>,
     pub strong_marker: Option<String>,
     pub indentation: Option<String>,
+    pub pandoc: bool,
 }
 
 #[derive(Debug)]
@@ -74,6 +77,7 @@ impl FmtmConfig {
                 true => None,
                 false => Some(Cow::Owned(indentation.to_owned())),
             },
+            is_pandoc: overrides.pandoc || self.pandoc,
             ..Config::sichanghe_opinion()
         }
     }
