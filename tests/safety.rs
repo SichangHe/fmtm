@@ -150,4 +150,6 @@ fn line_breaks_never_start_foreign_syntax() {
                 "{once}"
             );
         }
-        assert_eq!(formatted(&once, line_width, "
+        assert_eq!(formatted(&once, line_width, "    "), once);
+    }
+}
