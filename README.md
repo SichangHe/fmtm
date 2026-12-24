@@ -18,6 +18,11 @@ FMTM uses [FMTT][fmtt] to format Markdown paragraphs:
 FMTM preserves code blocks, and trims leading spaces to a multiple of 4 for
 display math and HTML blocks.
 
+FMTM never changes what a document means, and
+formatting twice gives the same as formatting once.
+It checks each result with a Markdown parser, and leaves pieces as
+they are where it would fail; see [`docs/safety.md`](/docs/safety.md).
+
 ## Installation
 
 ```sh
@@ -88,10 +93,10 @@ Options:
 
 ## Configuration
 
-FMTM reads per-project configuration from `Cargo.toml` under
-`[package.metadata.fmtm]` (`[workspace.metadata.fmtm]` if there is no root
-package), from `pyproject.toml` under `[tool.fmtm]`, or from `package.json`
-under `"fmtm"`.
+FMTM reads per-project configuration from `Cargo.toml`
+under `[package.metadata.fmtm]` (`[workspace.metadata.fmtm]` if
+there is no root package), from `pyproject.toml` under `[tool.fmtm]`, or from
+`package.json` under `"fmtm"`.
 
 ```toml
 [package.metadata.fmtm]
@@ -103,8 +108,9 @@ strong-marker = "**"
 indentation = "    "
 ```
 
-The formatting rule names match CLI flags. `include` lists directories to
-format in project mode, and `exclude` lists project-root-relative globs.
+The formatting rule names match CLI flags.
+`include` lists directories to format in project mode, and `exclude`
+lists project-root-relative globs.
 Project mode walks whole included directories and ignores files matched by
 Git ignore rules.
 

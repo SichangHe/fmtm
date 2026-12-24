@@ -51,11 +51,9 @@ This is a greedy,
 left-to-right
 parser.
 
-$x$
-$$$$$$y$$
+$x$$$$$$$y$$
 
-$x$
-$$$$$y$$
+$x$$$$$$y$$
 
 $$x$$$$$$y$$
 
@@ -105,7 +103,8 @@ breaks are also not
 recognized inside
 math expressions:
 
-$not a\ hard break
+$not a\
+hard break  
 either$
 
 `$`
@@ -198,8 +197,7 @@ expressions:
 
 $a$$b$
 
-$a$
-$$b$$
+$a$$$b$$
 
 $$a$$$b$
 
@@ -222,7 +220,7 @@ $Inline
 `Code $first`
 then$ inline
 
-$$Display `first $$ then` code
+$$ Display `first $$ then` code
 
 `Code $$ first`
 then $$ display
@@ -332,8 +330,7 @@ math:
 
 $$\text{first $$ second}$$
 
-$
-$$\text{first $$ second}$$
+$$$\text{first $$ second}$$
 
 This is also
 display math, but
@@ -358,8 +355,7 @@ $$x$x$$
 
 ${$^$$
 
-$}
-$$$$
+$}$$$$
 
 $}$] $$
 
@@ -480,7 +476,7 @@ there are two
 solutions to
 $(ax^2 + bx + c =
 0)$ and they are
-$$x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
+$$ x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
 
 Spacing around
 dollar sign in
@@ -652,7 +648,7 @@ another improperly
 nested example
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}$
 
-1. At 255 distinct
+2. At 255 distinct
     brace-delimited
     groups,
     the counter
@@ -694,7 +690,7 @@ ${}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}
 255 brace pairs and
 one unclosed brace
 
-1. Thanks to
+3. Thanks to
     rule 1, though,
     deeply-nested
     structures

@@ -38,24 +38,10 @@ Git's pre-commit hook (`.githooks/pre-commit`)
 - text and mode come from the index, never from the working file
 - left alone, with a note, if
     - formatting fails
-    - formatting twice differs from formatting once
-    - the Markdown events differ, apart from line breaks and runs of
-        spaces in ordinary text (parsed with GitHub-style footnotes)
-    - the letters and digits, in order, differ, apart from the numbers of
-        ordered list markers
-        - the formatter drops some text about which the parser says nothing:
-            a second definition of a link label, surplus table cells
-        - markers are found line by line without the parser, so
-            a wrapped line of a paragraph starting with e.g.
-            `2023.` counts as one, and the file is left alone if
-            formatting joins it to the line before
-        - punctuation dropped this way goes unnoticed
+- pieces whose meaning formatting would change stay as they are;
+    see [`safety.md`](safety.md)
 - each formatting runs in a child `fmtm` reading StdIn
-    - the release profile aborts on panic, and
-        a stack overflow cannot be caught, so
-        a crash must cost one process only
-    - alternative: `panic = "unwind"` and `catch_unwind`, which
-        would change how the other modes crash and miss stack overflows
+    - a stack overflow cannot be caught, so it must cost one process only
 
 ## writing
 

@@ -11,11 +11,12 @@ repository = "https://github.com/SichangHe/fmtm"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-fmtt = "0.8"
+comrak = { version = "0.52", default-features = false }
+fmtt = { version = "0.8", git = "https://github.com/SichangHe/fmtt.git", rev = "c10be1c024f6ffab3c26f2f828d31b95b8702f37" }
 globset = "0.4"
 ignore = "0.4"
 pulldown-cmark = { version = "0.11", default-features = false }
-markdown-fmt = { package = "fmtm_ytmimi_markdown_fmt", version = "0.0.4", git = "https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git", rev = "a356541aa1ff7e2c4548533e67fdacaffe4e2ca9" }
+markdown-fmt = { package = "fmtm_ytmimi_markdown_fmt", version = "0.0.4", git = "https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git", rev = "61b11ab90a822d2d41705d7d7ed39f89bd9c55ea" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
@@ -60,10 +61,13 @@ indentation = "    "
 [profile.release]
 opt-level = "s"
 lto = true
-panic = "abort"
 strip = true
 
 # Compile snapshot testing libraries with optimizations.
 [profile.dev.package]
 insta = { opt-level = 3 }
 similar = { opt-level = 3 }
+
+# The tests format many generated documents.
+[profile.dev]
+opt-level = 1

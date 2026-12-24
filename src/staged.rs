@@ -20,7 +20,6 @@ use fmtm::{
     config::{FormatOverrides, ProjectConfig},
     project::is_markdown,
 };
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 /// A regular file as the index has it.
 #[derive(Clone, PartialEq)]
@@ -152,18 +151,6 @@ impl Repo {
         if new == old {
             return Ok(None);
         }
-        ensure!(
-            format_apart(args, &new)? == new,
-            "formatting twice differs from formatting once"
-        );
-        ensure!(
-            rendered(&old) == rendered(&new),
-            "the formatted text would render differently"
-        );
-        ensure!(
-            letters_and_digits(&old).eq(letters_and_digits(&new)),
-            "formatting would change its letters and digits"
-        );
         let hash = self.git(
             &self.index,
             &["hash-object", "-w", "--stdin"],
@@ -312,7 +299,7 @@ impl Repo {
 }
 
 /// Format in a child `fmtm` reading StdIn:
-/// a panic, which aborts in the release profile, then loses one file only.
+/// a stack overflow, which cannot be caught, then loses one file only.
 fn format_apart(args: &[OsString], input: &str) -> Result<String> {
     let mut fmtm = Command::new(env::current_exe()?);
     let output = output_of(fmtm.args(args), input.as_bytes())
@@ -399,81 +386,6 @@ fn is_selected(project: &ProjectConfig, path: &Path) -> Result<bool> {
     Ok(!rel
         .ancestors()
         .any(|part| !part.as_os_str().is_empty() && project.excludes(part)))
-}
-
-/// What a document renders to: line breaks and runs of spaces in ordinary text count as
-/// one space, while code, HTML, math and front matter stay exact.
-fn rendered(doc: &str) -> Vec<Event<'_>> {
-    let options =
-        (Options::all() - Options::ENABLE_SMART_PUNCTUATION - Options::ENABLE_OLD_FOOTNOTES)
-            | Options::ENABLE_FOOTNOTES;
-    let mut events = Vec::new();
-    let mut text = String::new();
-    let mut is_verbatim = false;
-    for event in Parser::new_ext(doc, options) {
-        match event {
-            Event::Text(part) => text.push_str(&part),
-            Event::SoftBreak => text.push(' '),
-            event => {
-                push_text(&mut events, &mut text, is_verbatim);
-                match event {
-                    Event::Start(Tag::CodeBlock(_) | Tag::MetadataBlock(_)) => is_verbatim = true,
-                    Event::End(TagEnd::CodeBlock | TagEnd::MetadataBlock(_)) => is_verbatim = false,
-                    _ => {}
-                }
-                events.push(event);
-            }
-        }
-    }
-    push_text(&mut events, &mut text, is_verbatim);
-    events
-}
-
-/// Move the collected `text` into `events` as one event.
-fn push_text(events: &mut Vec<Event<'_>>, text: &mut String, is_verbatim: bool) {
-    if text.is_empty() {
-        return;
-    }
-    let mut text = std::mem::take(text);
-    if !is_verbatim {
-        let mut after_space = false;
-        text.retain(|char| {
-            let is_extra = char == ' ' && after_space;
-            after_space = char == ' ';
-            !is_extra
-        });
-    }
-    events.push(Event::Text(text.into()));
-}
-
-/// The letters, digits and other non-ASCII characters of `doc` in order, without the numbers of ordered list markers,
-/// which formatting changes.
-/// Unlike the parser, this sees text which the formatter drops without an event,
-/// e.g. a second definition of a link label or surplus table cells.
-fn letters_and_digits(doc: &str) -> impl Iterator<Item = char> + '_ {
-    doc.lines()
-        .flat_map(|line| without_list_number(line).chars())
-        .filter(|char| char.is_alphanumeric() || !(char.is_ascii() || char.is_whitespace()))
-}
-
-/// `line`, from after the number of the ordered list marker which it starts with, if any.
-fn without_list_number(line: &str) -> &str {
-    let mut rest = line.trim_start_matches([' ', '\t', '>']);
-    while let Some(item) = rest
-        .strip_prefix(['-', '*', '+'])
-        .filter(|item| item.starts_with([' ', '\t']))
-    {
-        rest = item.trim_start_matches([' ', '\t', '>']);
-    }
-    let after = rest.trim_start_matches(|char: char| char.is_ascii_digit());
-    let is_marker = after.len() < rest.len()
-        && after
-            .strip_prefix(['.', ')'])
-            .is_some_and(|next| next.is_empty() || next.starts_with(char::is_whitespace));
-    match is_marker {
-        true => after,
-        false => line,
-    }
 }
 
 /// A closed StdErr must not stop the commit, so write errors are ignored.

@@ -4,10 +4,13 @@ use markdown_fmt::*;
 use tracing::*;
 
 pub mod config;
+pub mod meaning;
 pub mod paragraph_formatter;
 pub mod project;
+mod safe;
 
-pub use crate::paragraph_formatter::FmttParagraph;
+pub use crate::{paragraph_formatter::FmttParagraph, safe::silence_caught_panics};
+pub use markdown_fmt::Config;
 
 pub type FmttExternalFormatter =
     FormatterCombination<PreservingBuffer, TrimTo4Indent, TrimTo4Indent, FmttParagraph>;
@@ -23,8 +26,17 @@ pub fn format(input: &str, line_width: Option<usize>) -> Result<String, std::fmt
 }
 
 /// Format a markdown string with the given configuration.
+///
+/// The result means the same as `input`, see [`meaning::difference`], and
+/// formatting it again returns it unchanged.
 pub fn format_with_config(input: &str, config: Config) -> Result<String, std::fmt::Error> {
     debug!(?config);
+    Ok(safe::format_safely(input, &config))
+}
+
+/// Format without checking the result. For finding faults of the formatter.
+#[doc(hidden)]
+pub fn format_unchecked(input: &str, config: Config) -> Result<String, std::fmt::Error> {
     <MarkdownFormatter<FmttExternalFormatter>>::with_config_and_external_formatter(config)
         .format(input)
 }

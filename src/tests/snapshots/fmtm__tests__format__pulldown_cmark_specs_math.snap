@@ -29,11 +29,9 @@ $$$$
 
 This is a greedy, left-to-right parser.
 
-$x$
-$$$$$$y$$
+$x$$$$$$$y$$
 
-$x$
-$$$$$y$$
+$x$$$$$$y$$
 
 $$x$$$$$$y$$
 
@@ -68,7 +66,9 @@ $$\left( \sum_{k=1}^n a_k b_k \right)^2 \leq \left( \sum_{k=1}^n a_k^2 \right)
 
 Markdown hard breaks are also not recognized inside math expressions:
 
-$not a\ hard break either$
+$not a\
+hard break  
+either$
 
 `$` character can be escaped with backslash in mathematical expressions:
 
@@ -115,8 +115,7 @@ Math expressions can be immediately followed by other math expressions:
 
 $a$$b$
 
-$a$
-$$b$$
+$a$$$b$$
 
 $$a$$$b$
 
@@ -129,7 +128,7 @@ $Inline `first$ then` code
 
 `Code $first` then$ inline
 
-$$Display `first $$ then` code
+$$ Display `first $$ then` code
 
 `Code $$ first` then $$ display
 
@@ -197,8 +196,7 @@ This is display math:
 
 $$\text{first $$ second}$$
 
-$
-$$\text{first $$ second}$$
+$$$\text{first $$ second}$$
 
 This is also display math, but (counterintuitively) it's allowed to
 be empty and expected to be as short as possible:
@@ -213,8 +211,7 @@ $$x$x$$
 
 ${$^$$
 
-$}
-$$$$
+$}$$$$
 
 $}$] $$
 
@@ -317,7 +314,7 @@ ${a}_b c_{d}$
 Dollar-math with spaces
 
 When $a \ne 0$, there are two solutions to $(ax^2 + bx + c = 0)$ and they are
-$$x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
+$$ x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
 
 Spacing around dollar sign in math mode
 
@@ -397,7 +394,7 @@ ${$ example }}}}}}}}}}}}}}}}}}}}}}}}}}}}}} This, however, is detected ${}$
 ${{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ another improperly nested example
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}$
 
-1. At 255 distinct brace-delimited groups, the counter rolls over.
+2. At 255 distinct brace-delimited groups, the counter rolls over.
     This means the below example will spurriously recognize an
     incorrectly-nested inline math environment.
 
@@ -416,7 +413,7 @@ ${}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}
 240 brace pairs {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{$ 255 brace pairs and
 one unclosed brace
 
-1. Thanks to rule 1, though, deeply-nested structures won't chew through
+3. Thanks to rule 1, though, deeply-nested structures won't chew through
     all of the ID space.
     This means that the below example, even though it nests 255 levels deep,
     parses correctly anyway.

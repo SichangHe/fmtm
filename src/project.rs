@@ -1,7 +1,7 @@
 use std::{
     fs,
     io::{stdout, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{bail, Context, Result};
@@ -69,7 +69,7 @@ pub fn format_paths(
         } else if change_in_place {
             if changed {
                 report.n_changed += 1;
-                fs::write(path, formatted).with_context(|| format!("Cannot write {path:?}"))?;
+                rewrite(path, &input, &formatted)?;
             }
         } else {
             if changed {
@@ -84,6 +84,19 @@ pub fn format_paths(
         bail!("{} file(s) need formatting", report.n_changed);
     }
     Ok(report)
+}
+
+/// Write in place, which keeps links and permissions.
+/// If that fails, e.g. on a full disk, put the old text back.
+fn rewrite(path: &Path, old: &str, new: &str) -> Result<()> {
+    let Err(err) = fs::write(path, new) else {
+        return Ok(());
+    };
+    let restored = match fs::write(path, old) {
+        Ok(()) => "it is as before".into(),
+        Err(err) => format!("restoring it failed too: {err}"),
+    };
+    Err(err).with_context(|| format!("Cannot write {path:?}; {restored}"))
 }
 
 fn collect_markdown(project: &ProjectConfig, dir: PathBuf, paths: &mut Vec<PathBuf>) -> Result<()> {
@@ -118,7 +131,7 @@ fn collect_markdown(project: &ProjectConfig, dir: PathBuf, paths: &mut Vec<PathB
     Ok(())
 }
 
-pub fn is_markdown(path: &std::path::Path) -> bool {
+pub fn is_markdown(path: &Path) -> bool {
     matches!(
         path.extension().and_then(|extension| extension.to_str()),
         Some("md" | "markdown")

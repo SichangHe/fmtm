@@ -218,22 +218,9 @@ fn commit_patch_keeps_unstaged_edits() {
 }
 
 #[test]
-fn documents_that_cannot_be_formatted_safely_are_left_alone() {
+fn entries_that_cannot_be_written_back_safely_are_left_alone() {
     let repo = Repo::new();
-    let html = "<div>\n  <p>hi</p>\n</div>\n";
-    let unstable = "1. A\n    - B\n\n          $$\n          x = 1\n          $$\n";
-    let panics = "[é  é]: /u\n\n[é  é]\n";
-    repo.write("docs/html.md", html);
-    repo.write("docs/math.md", unstable);
-    repo.write("docs/panic.md", panics);
-    // The parser says nothing about the text which formatting drops from these.
-    let definitions = "a\n\n[//]: # \"TODO: ask Bob\"\n[//]: # \"keep: ids 1,2\"\n\nb\n";
-    let labels = "[a]: url1\n[A]: url2\n\nsee [a].\n";
-    let cells = "| a |\n|---|\n| x | ✅ |\n";
     let crlf = LONG.replace('\n', "\r\n");
-    repo.write("docs/definitions.md", definitions);
-    repo.write("docs/labels.md", labels);
-    repo.write("docs/cells.md", cells);
     repo.write("docs/crlf.md", &crlf);
     repo.write(".gitattributes", "docs/filtered.md filter=none\n");
     for path in ["filtered", "skipped", "assumed", "good"] {
@@ -246,13 +233,7 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
     let stderr = repo.commit(&[]);
 
     for (path, text, reason) in [
-        ("docs/html.md", html, "would render differently"),
-        ("docs/math.md", unstable, "formatting twice differs"),
-        ("docs/panic.md", panics, "formatting failed"),
-        ("docs/definitions.md", definitions, "letters and digits"),
-        ("docs/labels.md", labels, "letters and digits"),
-        ("docs/cells.md", cells, "letters and digits"),
-        ("docs/crlf.md", &crlf, "CRLF"),
+        ("docs/crlf.md", crlf.as_str(), "CRLF"),
         ("docs/filtered.md", LONG, "`filter` attribute"),
         ("docs/skipped.md", LONG, "skip-worktree"),
         ("docs/assumed.md", LONG, "assume-unchanged"),
@@ -266,10 +247,6 @@ fn documents_that_cannot_be_formatted_safely_are_left_alone() {
     assert_eq!(repo.head("docs/good.md"), repo.formatted(LONG), "{stderr}");
     let flags = repo.git(&["ls-files", "-v", "docs/assumed.md", "docs/skipped.md"]);
     assert_eq!(flags, "h docs/assumed.md\nS docs/skipped.md\n");
-
-    let mut direct = repo.command(env!("CARGO_BIN_EXE_fmtm"));
-    let output = direct.arg("docs/panic.md").output().unwrap();
-    assert!(String::from_utf8_lossy(&output.stderr).contains("panicked"));
 }
 
 #[test]

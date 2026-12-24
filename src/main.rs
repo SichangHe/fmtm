@@ -9,6 +9,7 @@ use fmtm::{
     config::{FormatOverrides, ProjectConfig},
     format_with_config,
     project::{format_paths, format_project},
+    silence_caught_panics,
 };
 use tracing_subscriber::EnvFilter;
 
@@ -19,6 +20,8 @@ fn main() -> Result<()> {
         .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::from_default_env())
         .init();
+
+    silence_caught_panics();
 
     let app = App::parse();
     let overrides = app.format_overrides();

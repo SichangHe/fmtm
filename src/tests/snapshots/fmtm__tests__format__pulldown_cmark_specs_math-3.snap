@@ -131,7 +131,7 @@ $Inline `first$ then` code
 
 `Code $first` then$ inline
 
-$$Display `first $$ then` code
+$$ Display `first $$ then` code
 
 `Code $$ first` then $$ display
 
@@ -321,7 +321,7 @@ ${a}_b c_{d}$
 Dollar-math with spaces
 
 When $a \ne 0$, there are two solutions to $(ax^2 + bx + c = 0)$ and they are
-$$x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
+$$ x = {-b \pm \sqrt{b^2-4ac} \over 2a} $$
 
 Spacing around dollar sign in math mode
 
@@ -411,7 +411,7 @@ ${{{{{{{{{{{{{{{{{{{{{{{{{{{{{{
 another improperly nested example
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}$
 
-1. At 255 distinct brace-delimited groups, the counter rolls over. This means
+2. At 255 distinct brace-delimited groups, the counter rolls over. This means
     the below example will spurriously recognize an incorrectly-nested
     inline math environment.
 
@@ -429,7 +429,7 @@ ${}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}  20 brace pairs
 {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{} 240 brace pairs
 {}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{$ 255 brace pairs and one unclosed brace
 
-1. Thanks to rule 1, though, deeply-nested structures won't chew through all of
+3. Thanks to rule 1, though, deeply-nested structures won't chew through all of
     the ID space. This means that the below example, even though it nests 255
     levels deep, parses correctly anyway.
 
