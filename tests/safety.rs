@@ -92,3 +92,62 @@ fn line_ends_and_byte_order_mark_are_kept() {
     assert_eq!(formatted("*  a\r\n*  b\r\n", 80, "    "), "- a\r\n- b\r\n");
     assert_eq!(formatted("\u{feff}*  a\n", 80, "    "), "\u{feff}- a\n");
 }
+
+fn assert_kept(doc: &str) {
+    for line_width in [80, 20, 1] {
+        assert_eq!(formatted(doc, line_width, "    "), doc);
+    }
+}
+
+#[test]
+fn syntax_of_pandoc_quarto_and_mdbook_keeps_its_lines() {
+    for doc in [
+        "::: {.note}\nText.\n:::\n",
+        "::: {.callout-tip}\n## Tip\n- one\n- two\n:::\nText.\n",
+        ":::: {.columns}\n::: {.column width=\"50%\"}\nleft\n:::\n::::\n",
+        "::: {.column}\n| a   |\n| --- |\n| 1   |\n:::\n\n::::\n",
+        "- a\n\n  ::: {.note}\n  b\n  :::\n",
+        "- a\n\n  +-----+\n  | ``` |\n  | b   |\n  | ``` |\n  +-----+\n",
+        "Term 1\n:   Meaning one\n\nTerm 2\n: Meaning A\n: Meaning B\n\nTerm\n~ Meaning\n",
+        "+-----+-----+\n| a   | b   |\n+=====+=====+\n| c   | d   |\n+-----+-----+\n",
+        "| Line block\n|   indented line\n| another\n",
+        "  -------     ------\n  Simple      Table\n  -------     ------\n   12         34\n",
+        "  Simple      Table\n  -------     ------\n   12         34\n",
+        "(@) One\n(@good) Two\n\ni) one\nii) two\n\na. one\nb. two\n\n#. one\n#. two\n",
+        "{{#include a.md}}\n{{#include b.md}}\n\n{{< include _a.qmd >}}\n{{< include _b.qmd >}}\n",
+        "\\begin{center}\nHi % c\n\\end{center}\n",
+    ] {
+        assert_kept(doc);
+        assert_safe(doc);
+    }
+    for sum in [
+        "The offset is\n+ 5 degrees.\n",
+        "$$\na = 1 % first\n+ b $$\n",
+    ] {
+        assert_eq!(formatted(sum, 80, "    "), sum);
+    }
+}
+
+#[test]
+fn text_in_and_around_divs_is_formatted() {
+    let doc =
+        "::: {.note}\nsome words\nand more\n*  a\n*  b\n:::\nlast\nwords\n\n```\n::: a\n```\n";
+    let expected =
+        "::: {.note}\nsome words and more\n- a\n- b\n:::\nlast words\n\n```\n::: a\n```\n";
+    assert_eq!(formatted(doc, 80, "    "), expected);
+}
+
+#[test]
+fn line_breaks_never_start_foreign_syntax() {
+    let doc = "words here : more words ::: more {{< video a b c >}} words ~ more a. words +-- \
+        more (@) words -- --- more | words {{ unclosed words\n";
+    for line_width in 1..100 {
+        let once = formatted(doc, line_width, "    ");
+        assert!(once.contains("{{< video a b c >}}"), "{once}");
+        for start in [":", "~", "a. ", "+--", "(@) ", "-- ---"] {
+            assert!(
+                !once.lines().any(|line| line.trim().starts_with(start)),
+                "{once}"
+            );
+        }
+        assert_eq!(formatted(&once, line_width, "

@@ -14,11 +14,12 @@ Renderers disagree, so `src/meaning.rs` asks three times, and
 each must see no difference in headings, lists, links, code, tables and
 all other parts:
 
-- `pulldown-cmark`, as in mdBook, with all extensions
+- `pulldown-cmark`, the parser of mdBook, with all extensions
 - `pulldown-cmark` with the extensions of GitHub only
 - `comrak`, a port of GitHub's parser
 
-A renderer which reads some text like none of them may still show a difference.
+A renderer which reads some text like none of them may still show a difference;
+for three of these see below.
 
 Details:
 
@@ -56,6 +57,26 @@ Details:
     lone carriage returns is returned as it is.
 - A byte order mark is kept.
 
+## Syntax of Pandoc, Quarto and mdBook
+
+The parsers take this for plain text, so
+the comparison above would not see it break.
+The formatter keeps it by rules of its own (`src/foreign.rs`):
+
+- `:::` lines outside code stay as they are, and
+    the text between them is formatted.
+- Paragraphs with these keep their lines: definitions (`: Meaning`),
+    captions, grid tables, simple tables, line blocks, several list items which
+    only Pandoc knows (`(@)`, `#.`, `a.`, `i)`), `\begin{…}` or `\end{…}`, and
+    lines which are only `{{…}}`.
+- No line breaks within `{{…}}`, nor before text which would start one of
+    the above.
+- A `+` right below text stays `+`, as it may be a sign and not a list.
+- In a list item, divs and grid tables are indented by the width of
+    the list marker, as Pandoc needs, not by the usual indentation.
+
+`tests/safety.rs` has an example of each.
+
 ## Finding faults
 
 A piece left as it is means a fault to fix in the formatter.
@@ -68,6 +89,12 @@ look for them in a folder of documents or in generated ones.
 - Punctuation in surplus table cells and in definitions which
     nothing uses is kept by the formatter, but not checked.
 - Lists and quotes nested over 100 levels deep are returned as they are.
+- Not kept: Pandoc's tables with several lines per row and
+    empty lines between.
+- Pandoc reads a list right below text, without an empty line, as text.
+    Such a list is formatted as a list, as elsewhere, e.g.
+    all its numbers become the first one.
+- Pandoc shows a line break in a code span in a list as several spaces.
 - A list is one piece, so one fault in a long list leaves all of it.
 - A stack overflow cannot be caught.
     `--staged` therefore formats in a child process.

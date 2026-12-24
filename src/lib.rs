@@ -4,6 +4,7 @@ use markdown_fmt::*;
 use tracing::*;
 
 pub mod config;
+mod foreign;
 pub mod meaning;
 pub mod paragraph_formatter;
 pub mod project;

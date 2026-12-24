@@ -70,7 +70,7 @@ const WORDS: [&str; 64] = [
     "a\u{a0}b",
 ];
 
-const BLOCKS: [&str; 34] = [
+const BLOCKS: [&str; 41] = [
     "# Title #\n",
     "Set\next\n===\n",
     "Title\n---\n",
@@ -105,6 +105,13 @@ const BLOCKS: [&str; 34] = [
     "0. zero\n1. one\n",
     "7) seven\n8) eight\n",
     "+++\nt = 1\n+++\n",
+    "::: {.note}\n",
+    ":::\n",
+    "Term\n:   Meaning\n: Other\n",
+    "{{#include  a.md}}\n{{< include b.qmd >}}\n",
+    " ----  ---\n a     b\n ----  ---\n",
+    "+---+\n| a |\n+===+\n",
+    "(@) one\n(@) two\n",
 ];
 
 const MARKERS: [&str; 9] = [

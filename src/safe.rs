@@ -2,10 +2,11 @@
 
 use std::{
     cell::Cell,
+    collections::BTreeMap,
     panic::{self, catch_unwind, AssertUnwindSafe},
 };
 
-use pulldown_cmark::{Event, Parser};
+use pulldown_cmark::{Event, Parser, Tag};
 
 use crate::{
     meaning::{all_extensions, difference},
@@ -94,18 +95,21 @@ fn format_unix(input: &str, config: &Config) -> String {
 
 /// Format as much of `input` as keeps its meaning.
 fn format_round(input: &str, config: &Config) -> String {
-    if let Some(formatted) = format_settled(input, config) {
-        return formatted;
+    let sources = split_blocks(input);
+    if !sources.iter().any(|(_, is_fixed)| *is_fixed) {
+        if let Some(formatted) = format_settled(input, config) {
+            return formatted;
+        }
     }
-    let pieces: Vec<_> = split_blocks(input)
+    let pieces: Vec<_> = sources
         .into_iter()
-        .map(|source| {
+        .map(|(source, is_fixed)| {
             let body = source.trim_end();
-            let formatted = match body.is_empty() {
+            let formatted = match is_fixed || body.is_empty() {
                 true => None,
                 false => format_settled(body, config),
             };
-            if formatted.is_none() && !body.is_empty() {
+            if formatted.is_none() && !is_fixed && !body.is_empty() {
                 info!(body, "left as it is");
             }
             let gap = source[body.len()..].matches('\n');
@@ -186,29 +190,64 @@ fn combine(input: &str, pieces: &[Piece<'_>]) -> String {
     best
 }
 
-/// Split before the first line of each outermost block, e.g. paragraph or list.
-fn split_blocks(input: &str) -> Vec<&str> {
-    let mut starts = vec![0];
+/// Split before the first line of each outermost block, e.g. paragraph or list,
+/// and around the fences of Pandoc's divs and its tables without `|`.
+/// Also tell for each piece whether it must stay as it is.
+fn split_blocks(input: &str) -> Vec<(&str, bool)> {
+    let line_start = |index| {
+        input[..index]
+            .rfind('\n')
+            .map_or(0, |newline: usize| newline + 1)
+    };
+    // Whether the piece from each index on must stay as it is.
+    let mut starts = BTreeMap::from([(0, false)]);
+    let mut verbatim = Vec::new();
     let mut depth = 0;
     for (event, range) in Parser::new_ext(input, all_extensions()).into_offset_iter() {
         if depth == 0 && !matches!(event, Event::End(_)) {
-            let line_start = input[..range.start]
-                .rfind('\n')
-                .map_or(0, |index| index + 1);
-            if starts.last().is_some_and(|last| *last < line_start) {
-                starts.push(line_start);
-            }
+            starts.insert(line_start(range.start), false);
         }
         match event {
-            Event::Start(_) => depth += 1,
+            Event::Start(tag) => {
+                depth += 1;
+                if let Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::MetadataBlock(_) = tag {
+                    verbatim.push(range);
+                }
+            }
             Event::End(_) => depth -= 1,
             _ => {}
         }
     }
-    let ends = starts.iter().copied().skip(1).chain([input.len()]);
+    let mut start = 0;
+    let mut table_start = 0;
+    let mut has_columns = false;
+    let mut verbatim = verbatim.into_iter().peekable();
+    for line in input.split_inclusive('\n') {
+        let end = start + line.len();
+        while verbatim.next_if(|range| range.end <= start).is_some() {}
+        let is_verbatim = verbatim.peek().is_some_and(|range| range.start <= start);
+        if foreign::is_fence(line) && !is_verbatim {
+            starts.insert(start, true);
+            starts.entry(end).or_default();
+        }
+        has_columns |= foreign::is_dashes_in_columns(line) && !is_verbatim;
+        let is_blank = line.trim().is_empty();
+        if has_columns && (is_blank || end == input.len()) {
+            starts.retain(|index, _| *index <= table_start || *index >= end);
+            starts.insert(table_start, true);
+            starts.entry(end).or_default();
+        }
+        if is_blank {
+            table_start = end;
+            has_columns = false;
+        }
+        start = end;
+    }
+    let ends = starts.keys().copied().skip(1).chain([input.len()]);
     starts
         .iter()
         .zip(ends)
-        .map(|(start, end)| &input[*start..end])
+        .map(|((start, is_fixed), end)| (&input[*start..end], *is_fixed))
+        .filter(|(source, _)| !source.is_empty())
         .collect()
 }

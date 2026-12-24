@@ -16,7 +16,7 @@ fmtt = { version = "0.8", git = "https://github.com/SichangHe/fmtt.git", rev = "
 globset = "0.4"
 ignore = "0.4"
 pulldown-cmark = { version = "0.11", default-features = false }
-markdown-fmt = { package = "fmtm_ytmimi_markdown_fmt", version = "0.0.4", git = "https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git", rev = "61b11ab90a822d2d41705d7d7ed39f89bd9c55ea" }
+markdown-fmt = { package = "fmtm_ytmimi_markdown_fmt", version = "0.0.4", git = "https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git", rev = "ec4b2c15ca7edd18b7f568c277776196f13b015b" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"

@@ -84,7 +84,11 @@ impl ExternalFormatter for FmttParagraph {
         let Some(line_width) = line_width else {
             return buffer.replace(FIXED_SPACE, " ");
         };
+        if foreign::has_fixed_lines(&buffer.replace(FIXED_SPACE, " ")) {
+            return buffer.replace(FIXED_SPACE, " ");
+        }
         fix_spaces_in_code(&mut buffer);
+        fix_spaces_in_braces(&mut buffer);
         let chunk_border_indices = hard_break_points.iter().copied();
         once(0)
             .chain(chunk_border_indices.clone())
@@ -119,7 +123,10 @@ fn words_after_harmful_breaks(wrapped: &str) -> Vec<usize> {
     let mut previous: Option<&str> = None;
     for line in wrapped.lines() {
         let is_harmful = previous.is_some_and(|previous| {
-            ends_with_hard_break(previous) || interrupts_paragraph(line.trim_start_matches(' '))
+            let line = line.trim_start_matches(' ');
+            ends_with_hard_break(previous)
+                || interrupts_paragraph(line)
+                || foreign::starts_foreign_block(&line.replace(FIXED_SPACE, " "))
         });
         if is_harmful {
             result.push(n_words);
@@ -189,6 +196,25 @@ fn fix_spaces_in_code(text: &mut String) {
             result.push_str(&rest[end..end + n_ticks]);
             rest = &rest[end + n_ticks..];
         }
+    }
+    result.push_str(rest);
+    *text = result;
+}
+
+/// Keep e.g. `{{#include a.md}}` on one line, as mdBook and Quarto need.
+fn fix_spaces_in_braces(text: &mut String) {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("{{") {
+        let line_end = rest[start..]
+            .find('\n')
+            .map_or(rest.len(), |length| start + length);
+        let end = rest[start..line_end]
+            .find("}}")
+            .map_or(start + 2, |length| start + length);
+        result.push_str(&rest[..start]);
+        result.push_str(&rest[start..end].replace(' ', "\0"));
+        rest = &rest[end..];
     }
     result.push_str(rest);
     *text = result;
