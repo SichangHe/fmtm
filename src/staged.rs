@@ -56,26 +56,35 @@ fn format_staged(config: Option<&Path>, overrides: &FormatOverrides) -> Result<(
     let git_dir = rev_parse("--absolute-git-dir")?;
     let top = rev_parse("--show-toplevel")?;
     let project = match config {
-        Some(config) => ProjectConfig::from_path(config)?,
-        None => match ProjectConfig::discover(&top)?.filter(|project| project.root == top) {
-            Some(project) => project,
-            None => return Ok(()),
-        },
+        Some(config) => Some(ProjectConfig::from_path(config)?),
+        None => ProjectConfig::discover(&top)?.filter(|project| project.root == top),
     };
     let index = match env::var_os("GIT_INDEX_FILE") {
         Some(index) => env::current_dir()?.join(index),
         None => git_dir.join("index"),
     };
-    if !is_own_index(&index, &git_dir) {
-        note("`git commit -- PATHS` or another temporary index: nothing formatted");
-        return Ok(());
-    }
-
     let repo = Repo {
         git_dir,
         top,
         index,
     };
+    let Some(project) = project else {
+        let staged = repo.staged()?;
+        if staged
+            .iter()
+            .any(|entry| is_markdown(Path::new(&entry.path)))
+        {
+            note(
+                "nothing formatted: `Cargo.toml`, `pyproject.toml` or `package.json` at \
+                the top of the repository needs an `fmtm` table",
+            );
+        }
+        return Ok(());
+    };
+    if !is_own_index(&repo.index, &repo.git_dir) {
+        note("`git commit -- PATHS` or another temporary index: nothing formatted");
+        return Ok(());
+    }
     let args = child_args(&project.source, overrides);
     let mut changes = Vec::new();
     for entry in repo.staged()? {

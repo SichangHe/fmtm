@@ -1,7 +1,8 @@
 [package]
 name = "fmtm"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2021"
+rust-version = "1.88"
 description = "A diff-friendly Markdown formatter that breaks lines on sensible punctuations and words to fit a line width."
 license = "MIT"
 repository = "https://github.com/SichangHe/fmtm"

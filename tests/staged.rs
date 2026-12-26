@@ -413,7 +413,7 @@ fn a_linked_worktree_is_formatted() {
 }
 
 #[test]
-fn unmerged_entries_and_projects_without_a_table_are_skipped() {
+fn unmerged_entries_are_skipped() {
     let repo = Repo::new();
     repo.write("docs/a.md", "a\n");
     repo.git(&["add", "-A"]);
@@ -434,13 +434,6 @@ fn unmerged_entries_and_projects_without_a_table_are_skipped() {
 
     assert_eq!(repo.fmtm_staged(), "");
     assert_eq!(repo.read("docs/a.md"), conflicted);
-
-    let plain = Repo::new();
-    plain.write("Cargo.toml", "[package]\nname = \"demo\"\n");
-    plain.write("docs/a.md", LONG);
-    plain.git(&["add", "-A"]);
-    assert_eq!(plain.commit(&[]), "");
-    assert_eq!(plain.head("docs/a.md"), LONG);
 }
 
 #[test]
@@ -482,4 +475,21 @@ fn only_a_wrong_command_line_fails() {
     command.current_dir(outside.path()).arg("--staged");
     let stderr = succeeded(&command.output().unwrap());
     assert!(stderr.contains("nothing more formatted"), "{stderr}");
+}
+
+/// A missing `fmtm` table is told, but only when there is Markdown to format.
+#[test]
+fn a_missing_table_is_noted() {
+    let repo = Repo::new();
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.0.0\"\n",
+    );
+    repo.git(&["add", "Cargo.toml"]);
+    assert_eq!(repo.commit(&[]), "");
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "docs"]);
+    let stderr = repo.commit(&[]);
+    assert!(stderr.contains("needs an `fmtm` table"), "{stderr}");
+    assert_eq!(repo.head("docs/a.md"), LONG);
 }

@@ -12,7 +12,7 @@ Git's pre-commit hook (`.githooks/pre-commit`)
 ## which files
 
 - needs the project's fmtm table at the repository root or `--config`;
-    without one, nothing happens
+    without one, nothing is formatted, with a note if Markdown is staged
 - Markdown added or changed in the index, in `include`, outside `exclude`
 - symlinks, submodules, unmerged entries, non-UTF-8 paths are skipped
 - left alone, with a note

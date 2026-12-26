@@ -25,9 +25,14 @@ they are where it would fail; see [`docs/safety.md`](/docs/safety.md).
 
 ## Installation
 
+With Rust 1.88 or newer:
+
 ```sh
 cargo install fmtm
 ```
+
+Without Rust, download a program for Linux, macOS or Windows from
+[the latest release](https://github.com/SichangHe/fmtm/releases/latest).
 
 ## Usage
 
@@ -126,8 +131,9 @@ fmtm --all --check
 
 ## Git hook
 
-`fmtm --staged` formats the Markdown about to be committed,
-within the folders of the project's `fmtm` table.
+`fmtm --staged` formats the Markdown about to be committed.
+It needs the `fmtm` table [above](#configuration) at the top of the repository,
+and only formats the folders which `include` lists there.
 It never touches text which is not being committed, and never stops a commit;
 see [`docs/staged.md`](/docs/staged.md).
 
