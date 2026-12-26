@@ -18,7 +18,7 @@ FMTM uses [FMTT][fmtt] to format Markdown paragraphs:
 FMTM preserves code blocks, and trims leading spaces to a multiple of 4 for
 display math and HTML blocks.
 
-FMTM never changes what a document means, and
+FMTM never changes what a document means to GitHub, and
 formatting twice gives the same as formatting once.
 It checks each result with a Markdown parser, and leaves pieces as
 they are where it would fail; see [`docs/safety.md`](/docs/safety.md).
@@ -135,7 +135,7 @@ Put this in `.githooks/pre-commit`, make it executable,
 
 ```sh
 #!/bin/sh
-command -v fmtm >/dev/null || { echo "fmtm is missing: documents not formatted (cargo install --git https://github.com/SichangHe/fmtm)" >&2; exit 0; }
+command -v fmtm >/dev/null || { echo "fmtm is missing: documents not formatted (cargo install fmtm)" >&2; exit 0; }
 fmtm --staged || echo "fmtm failed: documents not formatted" >&2
 ```
 

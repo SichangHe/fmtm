@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.5](https://github.com/SichangHe/fmtm/compare/v0.0.4...v0.0.5) - 2026-12-26
+
+### Added
+
+- compare the result with the input and
+    leave each paragraph, list item or table whose meaning would change
+- keep the syntax of Pandoc, Quarto and mdBook;
+    `--pandoc` and `pandoc = true` for what only Pandoc reads so
+- `--staged` formats what is staged, for a Git pre-commit hook
+- format whole projects, with settings in `Cargo.toml`
+- programs to download for Linux, macOS and Windows
+
+### Fixed
+
+- the second run changes nothing
+- no text lost and no crashes on odd documents
+
+### Other
+
+- [**breaking**] the package for pre-commit is replaced by a Git hook
+- update to fmtt 0.9 and fmtm_ytmimi_markdown_fmt 0.0.5
+
 ## [0.0.4](https://github.com/SichangHe/fmtm/compare/v0.0.3...v0.0.4) - 2026-04-08
 
 ### Fixed
