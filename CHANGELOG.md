@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Other
+
+- `--help` says how much CPU, memory, and disk I/O the program takes
+
 ## [0.0.6](https://github.com/SichangHe/fmtm/compare/v0.0.5...v0.0.6) - 2026-12-26
 
 ### Fixed

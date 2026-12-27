@@ -47,6 +47,14 @@ FMTM formats its input to have lines shorter than the line width limit
 It reads input files or StdIn and prints the formatted text to StdOut.
 Like FMTT, FMTM only preserves leading spaces, not tabs.
 
+FMTM takes very little CPU, memory, and disk I/O:
+it uses one thread and holds one file at a time in memory.
+Most files take a small part of a second;
+a very large one takes up to 3 s and 60 MB of memory per MB of text.
+`--all` reads every file that the project config includes.
+`--staged` starts a few short `git` processes, and
+for each staged Markdown file a few more and one `fmtm`, one after another.
+
 
 Usage: fmtm [OPTIONS] [FILE]...
 
