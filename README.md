@@ -83,7 +83,8 @@ To format documents whenever you commit them, use
 
 - [FMTT](https://github.com/SichangHe/fmtt) does the same for plain text and
     LaTeX. FMTM uses it to break lines.
-- [Changes in each version](CHANGELOG.md)
+- [Changes in each version](CHANGELOG.md), and [how to
+    release one](docs/release.md)
 - [Ideas for later](docs/ideas.md).
     I wrote FMTM for myself; pull requests are welcome.
 
