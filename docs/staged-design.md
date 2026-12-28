@@ -1,4 +1,8 @@
-# `fmtm --staged`
+# Design of `fmtm --staged`
+
+(authored by agents unless marked 🧑)
+
+To set it up, see [the Git hook](git-hook.md).
 
 format what is about to be committed, from
 Git's pre-commit hook (`.githooks/pre-commit`)

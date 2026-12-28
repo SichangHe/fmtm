@@ -1,4 +1,4 @@
-//! `fmtm --staged`, run by Git's pre-commit hook; design in `docs/staged.md`.
+//! `fmtm --staged`, run by Git's pre-commit hook; design in `docs/staged-design.md`.
 //!
 //! 🧑 "we include this to all our projects."
 

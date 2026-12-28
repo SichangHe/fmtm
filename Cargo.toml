@@ -4,7 +4,7 @@ version = "0.0.6"
 edition = "2021"
 rust-version = "1.88"
 description = "A diff-friendly Markdown formatter that breaks lines on sensible punctuations and words to fit a line width."
-license = "MIT"
+license = "UPL-1.0"
 repository = "https://github.com/SichangHe/fmtm"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -46,14 +46,6 @@ path = "src/main.rs"
 
 [package.metadata.fmtm]
 include = ["docs"]
-exclude = [
-    "docs/tmp/**",
-    "docs/temp/**",
-    "docs/plans/**",
-    "docs/tasks/**",
-    "docs/work-manager/**",
-    "docs/workmanager/**",
-]
 line-width = 80
 emphasis-marker = "*"
 strong-marker = "**"
