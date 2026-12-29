@@ -31,11 +31,15 @@ Git's pre-commit hook (`.githooks/pre-commit`)
     Git's `builtin/commit.c` (read at `v2.43.0`)
     - `git commit`: the repository's `index`
     - `-a`, `-i`, `-p`: `index.lock`, which becomes the index
-    - `-- PATHS`: `next-index-<pid>.lock`, a temporary index
-- only `index` and `index.lock` of the repository are formatted;
-    a temporary index gets a note
-    - formatting it would leave the real index with the unformatted text
-    - cost: a `GIT_INDEX_FILE` which the user chose is not formatted either
+    - `-- PATHS`: `next-index-<pid>.lock`, which is committed and deleted;
+        `index.lock` beside it becomes the index
+- for `-- PATHS`, the formatted text goes into both files, or
+    the real index would keep the unformatted text and
+    the next commit would bring it back
+    - agents who share a folder commit this way, to
+        leave out what others have staged;
+        until version 0.0.7 it was not formatted
+- another `GIT_INDEX_FILE`, chosen by the user, is not formatted, with a note
 
 ## one file
 
@@ -77,4 +81,9 @@ Git's pre-commit hook (`.githooks/pre-commit`)
     the rename loses that write; so does a program appending through
     a file it keeps open
 - a formatter which never returns holds up the commit
+- `-- PATHS` with a `GIT_INDEX_FILE` which the user chose looks the same as
+    without: if another Git process holds `index.lock` with
+    the same staged text, that one gets the formatted text, and
+    the chosen index keeps the old one
+- if a later hook stops a `-- PATHS` commit, the working file stays formatted
 - SIGKILL while `fmtm` holds the lock leaves `index.lock` behind

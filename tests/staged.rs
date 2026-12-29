@@ -172,7 +172,7 @@ fn plain_commit_formats_included_documents_only() {
 }
 
 #[test]
-fn commit_all_formats_and_commit_paths_does_not() {
+fn commit_all_and_commit_paths_format() {
     let repo = Repo::new();
     repo.write("docs/a.md", "a\n");
     repo.git(&["add", "-A"]);
@@ -186,10 +186,84 @@ fn commit_all_formats_and_commit_paths_does_not() {
     let other = format!("Again, {LONG}");
     repo.write("docs/a.md", &other);
     let stderr = repo.commit(&["--", "docs/a.md"]);
-    assert!(stderr.contains("temporary index"), "{stderr}");
-    assert_eq!(repo.head("docs/a.md"), other);
-    assert_eq!(repo.read("docs/a.md"), other);
+    assert_eq!(stderr, "");
+    assert_eq!(repo.head("docs/a.md"), repo.formatted(&other));
+    assert_eq!(repo.read("docs/a.md"), repo.formatted(&other));
     assert_eq!(repo.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn commit_paths_leaves_what_others_staged_or_edited() {
+    let repo = Repo::new();
+    for path in ["mine", "staged", "edited"] {
+        repo.write(&format!("docs/{path}.md"), "a\n");
+    }
+    repo.git(&["add", "-A"]);
+    repo.commit(&[]);
+    for path in ["mine", "staged", "edited"] {
+        repo.write(&format!("docs/{path}.md"), LONG);
+    }
+    repo.git(&["add", "docs/staged.md"]);
+
+    let stderr = repo.commit(&["--", "docs/mine.md"]);
+
+    assert_eq!(stderr, "");
+    assert_eq!(repo.head("docs/mine.md"), repo.formatted(LONG));
+    for path in ["docs/staged.md", "docs/edited.md"] {
+        assert_eq!(repo.head(path), "a\n");
+        assert_eq!(repo.read(path), LONG);
+    }
+    assert_eq!(repo.index("docs/staged.md"), LONG);
+    let status = " M docs/edited.md\nM  docs/staged.md\n";
+    assert_eq!(repo.git(&["status", "--porcelain"]), status);
+
+    // A later commit of everything does not bring the unformatted text back.
+    repo.commit(&["--amend", "--", "docs/mine.md"]);
+    repo.commit(&["-a"]);
+    assert_eq!(repo.head("docs/mine.md"), repo.formatted(LONG));
+    let files = fs::read_dir(repo.root().join(".git")).unwrap();
+    for file in files {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        assert!(
+            !name.ends_with(".lock") && !name.ends_with(".tmp"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn commit_paths_of_line_breaks_only_still_goes_through() {
+    let repo = Repo::new();
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+    repo.commit(&[]);
+    repo.write("docs/a.md", LONG);
+
+    let stderr = repo.commit(&["--", "docs/a.md"]);
+
+    assert!(stderr.contains("nothing to commit"), "{stderr}");
+    assert_eq!(repo.head("docs/a.md"), LONG);
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn an_index_that_the_user_chose_is_left_alone() {
+    let repo = Repo::new();
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+    fs::copy(
+        repo.root().join(".git/index"),
+        repo.root().join(".git/other"),
+    )
+    .unwrap();
+    let mut command = repo.command(env!("CARGO_BIN_EXE_fmtm"));
+    command.arg("--staged").env("GIT_INDEX_FILE", ".git/other");
+
+    let stderr = succeeded(&command.output().unwrap());
+
+    assert!(stderr.contains("own index"), "{stderr}");
+    assert_eq!(repo.index("docs/a.md"), LONG);
+    assert_eq!(repo.read("docs/a.md"), LONG);
 }
 
 #[test]
@@ -274,6 +348,40 @@ fn an_entry_staged_while_fmtm_runs_survives() {
     assert_eq!(repo.read("docs/a.md"), "mine\n");
     assert_eq!(repo.index("docs/a.md"), "mine\n");
     assert!(!repo.root().join(".git/index.lock").exists());
+}
+
+#[test]
+fn a_git_that_died_does_not_get_its_locks_back() {
+    let repo = Repo::new();
+    repo.write("docs/a.md", LONG);
+    repo.git(&["add", "-A"]);
+    let shim = tempdir().unwrap();
+    let git = shim.path().join("git");
+    // As when Git gets SIGTERM alone, once `fmtm` has built the new indexes.
+    let script = "#!/bin/sh\nPATH=${PATH#*:}\n\
+        [ \"$1 $5\" != 'diff HEAD^' ] || rm -f .git/index.lock .git/next-index-1.lock\n\
+        exec git \"$@\"\n";
+    fs::write(&git, script).unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    for name in ["index.lock", "next-index-1.lock"] {
+        let index = repo.root().join(".git/index");
+        fs::copy(index, repo.root().join(".git").join(name)).unwrap();
+    }
+    let mut command = repo.command(env!("CARGO_BIN_EXE_fmtm"));
+    let path = format!("{}:{}", shim.path().display(), env::var("PATH").unwrap());
+    command
+        .arg("--staged")
+        .env("PATH", path)
+        .env("GIT_INDEX_FILE", ".git/next-index-1.lock");
+
+    let stderr = succeeded(&command.output().unwrap());
+
+    assert!(stderr.contains("the commit was stopped"), "{stderr}");
+    assert_eq!(repo.read("docs/a.md"), LONG);
+    for file in fs::read_dir(repo.root().join(".git")).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        assert!(!name.ends_with(".lock"), "{name}");
+    }
 }
 
 #[test]

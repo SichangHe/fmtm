@@ -27,8 +27,6 @@ It never stops a commit, and never touches text that you are not committing.
 
 Good to know:
 
-- `git commit -- PATHS` formats nothing.
-    Use `git add` and `git commit` instead.
 - A document is updated by replacing the file, so a program that
     keeps it open for appending loses what it writes afterwards.
 

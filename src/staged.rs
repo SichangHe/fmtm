@@ -39,7 +39,11 @@ struct Change {
 struct Repo {
     git_dir: PathBuf,
     top: PathBuf,
+    /// The index which is committed.
     index: PathBuf,
+    /// In `git commit -- PATHS`, the file which becomes the repository's index
+    /// after the commit; `index` is then only for the commit.
+    next: Option<PathBuf>,
 }
 
 /// Set by SIGINT, SIGTERM and SIGHUP.
@@ -63,13 +67,15 @@ fn format_staged(config: Option<&Path>, overrides: &FormatOverrides) -> Result<(
         Some(index) => env::current_dir()?.join(index),
         None => git_dir.join("index"),
     };
+    let next = index_after_paths_commit(&index, &git_dir);
     let repo = Repo {
         git_dir,
         top,
         index,
+        next,
     };
     let Some(project) = project else {
-        let staged = repo.staged()?;
+        let staged = repo.staged(&repo.index)?;
         if staged
             .iter()
             .any(|entry| is_markdown(Path::new(&entry.path)))
@@ -81,13 +87,13 @@ fn format_staged(config: Option<&Path>, overrides: &FormatOverrides) -> Result<(
         }
         return Ok(());
     };
-    if !is_own_index(&repo.index, &repo.git_dir) {
-        note("`git commit -- PATHS` or another temporary index: nothing formatted");
+    if repo.next.is_none() && !is_own_index(&repo.index, &repo.git_dir) {
+        note("not the repository's own index: nothing formatted");
         return Ok(());
     }
     let args = child_args(&project.source, overrides);
     let mut changes = Vec::new();
-    for entry in repo.staged()? {
+    for entry in repo.staged(&repo.index)? {
         if !is_selected(&project, &repo.top.join(&entry.path))? {
             continue;
         }
@@ -121,7 +127,7 @@ impl Repo {
 
     /// Regular files added or changed in the index.
     /// Their modes leave out deletions, symlinks, submodules and unmerged entries.
-    fn staged(&self) -> Result<Vec<Entry>> {
+    fn staged(&self, index: &Path) -> Result<Vec<Entry>> {
         let args = [
             "diff",
             "--cached",
@@ -130,7 +136,7 @@ impl Repo {
             "--no-renames",
             "--no-abbrev",
         ];
-        let raw = self.git(&self.index, &args, &[])?;
+        let raw = self.git(index, &args, &[])?;
         let mut fields = raw.split(|byte| *byte == 0);
         let mut entries = Vec::new();
         while let (Some(meta), Some(path)) = (fields.next(), fields.next()) {
@@ -190,54 +196,50 @@ impl Repo {
         Ok(())
     }
 
-    /// Put the formatted texts into the index while holding its lock as Git does,
-    /// and return the changes written.
+    /// Put the formatted texts into the index, and into the one which follows it,
+    /// while holding their locks as Git does, and return the changes written.
     fn write_index(&self, changes: Vec<Change>, caught: &Caught) -> Result<Vec<Change>> {
-        let mut lock = self.index.clone().into_os_string();
-        lock.push(".lock");
-        let lock = PathBuf::from(lock);
-        File::options()
-            .write(true)
-            .create_new(true)
-            .open(&lock)
-            .context("Cannot lock the index")?;
-        let written = self.write_locked(&lock, changes, caught);
-        match &written {
-            Ok(changes) if !changes.is_empty() => {}
-            _ => _ = fs::remove_file(&lock),
+        let mut locks = Vec::new();
+        let written = self.write_locked(&mut locks, changes, caught);
+        for (_, lock) in &locks {
+            _ = fs::remove_file(lock);
         }
         written
     }
 
-    /// Build the new index in `lock` and rename it over the index,
+    /// Build each new index in its lock, and rename them over the indexes,
     /// unless nothing is left to write.
-    fn write_locked(
-        &self,
-        lock: &Path,
+    fn write_locked<'a>(
+        &'a self,
+        locks: &mut Vec<(&'a Path, PathBuf)>,
         mut changes: Vec<Change>,
         caught: &Caught,
     ) -> Result<Vec<Change>> {
-        let staged = self.staged()?;
-        changes.retain(|change| {
-            let same = staged.contains(&change.entry);
-            if !same {
-                let path = &change.entry.path;
-                note(&format!(
-                    "{path} left as it is: its index entry changed meanwhile"
-                ));
-            }
-            same
-        });
+        for index in self.next.iter().chain([&self.index]) {
+            let mut lock = index.clone().into_os_string();
+            lock.push(".lock");
+            let lock = PathBuf::from(lock);
+            File::options()
+                .write(true)
+                .create_new(true)
+                .open(&lock)
+                .context("Cannot lock the index")?;
+            locks.push((index, lock));
+            let staged = self.staged(index)?;
+            changes.retain(|change| {
+                let same = staged.contains(&change.entry);
+                if !same {
+                    let path = &change.entry.path;
+                    note(&format!(
+                        "{path} left as it is: its index entry changed meanwhile"
+                    ));
+                }
+                same
+            });
+        }
         if changes.is_empty() {
             return Ok(changes);
         }
-        fs::copy(&self.index, lock)?;
-        // Git compares file times with the index's to find racy edits.
-        let modified = fs::metadata(&self.index)?.modified()?;
-        File::options()
-            .write(true)
-            .open(lock)?
-            .set_modified(modified)?;
         let mut info = Vec::new();
         for Change {
             entry, new_hash, ..
@@ -245,7 +247,37 @@ impl Repo {
         {
             write!(info, "{} {new_hash}\t{}\0", entry.mode, entry.path)?;
         }
-        self.git(lock, &["update-index", "-z", "--index-info"], &info)?;
+        for (index, lock) in &*locks {
+            fs::copy(index, lock)?;
+            // Git compares file times with the index's to find racy edits.
+            let modified = fs::metadata(index)?.modified()?;
+            File::options()
+                .write(true)
+                .open(lock)?
+                .set_modified(modified)?;
+            self.git(lock, &["update-index", "-z", "--index-info"], &info)?;
+        }
+        let (_, committed) = locks.last().context("No index")?;
+        if self.is_empty_commit(committed)? {
+            note("formatting would leave nothing to commit: nothing formatted");
+            return Ok(Vec::new());
+        }
+        ensure_uncaught(caught)?;
+        // A `git commit` killed alone deletes its lock files; do not bring them back.
+        ensure!(
+            locks.iter().all(|(index, _)| index.exists()),
+            "the commit was stopped"
+        );
+        while let Some((index, lock)) = locks.first() {
+            fs::rename(lock, index).context("Cannot replace the index")?;
+            // Another Git process may hold a lock of this name from now on.
+            locks.remove(0);
+        }
+        Ok(changes)
+    }
+
+    /// Whether Git would refuse to commit `index` because it changes nothing.
+    fn is_empty_commit(&self, index: &Path) -> Result<bool> {
         let args = [
             "diff",
             "--cached",
@@ -253,17 +285,10 @@ impl Repo {
             "--ignore-submodules=none",
         ];
         // `commit --amend` compares with the parent of `HEAD`, which may not exist.
-        let is_empty = self.git(lock, &args, &[])?.is_empty()
+        Ok(self.git(index, &args, &[])?.is_empty()
             || self
-                .git(lock, &[&args[..], &["HEAD^"]].concat(), &[])
-                .is_ok_and(|diff| diff.is_empty());
-        if is_empty {
-            note("formatting would leave nothing to commit: nothing formatted");
-            return Ok(Vec::new());
-        }
-        ensure_uncaught(caught)?;
-        fs::rename(lock, &self.index).context("Cannot replace the index")?;
-        Ok(changes)
+                .git(index, &[&args[..], &["HEAD^"]].concat(), &[])
+                .is_ok_and(|diff| diff.is_empty()))
     }
 
     /// Replace the working file if it is byte for byte the text which was staged.
@@ -382,11 +407,19 @@ fn rev_parse(what: &str) -> Result<PathBuf> {
 
 /// Whether `index` is the repository's own index, or the lock which
 /// `git commit -a`, `-i` and `-p` turn into it.
-/// `git commit -- PATHS` uses `next-index-<pid>.lock`.
 fn is_own_index(index: &Path, git_dir: &Path) -> bool {
     let name = index.file_name().and_then(|name| name.to_str());
     matches!(name, Some("index" | "index.lock"))
         && index.parent().and_then(|dir| dir.canonicalize().ok()) == git_dir.canonicalize().ok()
+}
+
+/// If `index` is `next-index-<pid>.lock`, which `git commit -- PATHS` commits and
+/// then deletes: `index.lock`, which it turns into the repository's index.
+fn index_after_paths_commit(index: &Path, git_dir: &Path) -> Option<PathBuf> {
+    let name = index.file_name()?.to_str()?;
+    let pid = name.strip_prefix("next-index-")?.strip_suffix(".lock")?;
+    let next = index.with_file_name("index.lock");
+    (pid.parse::<u32>().is_ok() && next.is_file() && is_own_index(&next, git_dir)).then_some(next)
 }
 
 /// Markdown in the `include` folders, outside `exclude`d files and folders.
