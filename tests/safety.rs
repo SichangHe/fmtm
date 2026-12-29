@@ -1,6 +1,6 @@
 //! Formatting keeps the meaning, settles and never fails; see `docs/safety.md`.
 
-use fmtm::{config::FmtmConfig, format_with_config, meaning::difference};
+use fmtm::{config::FmtmConfig, format_unchecked, format_with_config, meaning::difference};
 
 mod generate;
 
@@ -79,12 +79,23 @@ fn line_breaks_never_start_a_block_or_change_code() {
     }
 }
 
+/// Without this, a test of what is left alone tests nothing once
+/// a newer formatter gets its example right.
+fn assert_damaged_without_the_guard(doc: &str) {
+    let damaged = format_unchecked(doc, Default::default()).expect("Formatted.");
+    assert!(
+        difference(doc, &damaged).is_some(),
+        "Take another example: {doc:?} is formatted well"
+    );
+}
+
 /// One piece which cannot be formatted does not keep the others from it.
 #[test]
 fn only_the_unsafe_piece_is_left_as_it_is() {
-    let bad = "| a |\n|---|\n| x | lost |\n";
-    let doc = format!("*  one\n*  two\n\n{bad}\n*  three\n");
-    let expected = format!("- one\n- two\n\n{bad}\n- three\n");
+    let bad = "- a\n  - b\n <b> \n\n  c\n";
+    assert_damaged_without_the_guard(bad);
+    let doc = format!("*  one\n\ntwo\n\n{bad}\nthree\n\n*  four\n");
+    let expected = format!("- one\n\ntwo\n\n{bad}\nthree\n\n- four\n");
     assert_eq!(formatted(&doc, 80, "    "), expected);
 }
 

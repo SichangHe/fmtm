@@ -144,6 +144,11 @@
 **.mov
 **.mp4
 
-# Test files, whatever their ending
-!/src/tests/**
+# Our own files, whatever their ending
+!/.github/**
+!/docs/**
+!/src/**
 !/tests/**
+!/Cargo.lock
+**.DS_Store
+**.swp
