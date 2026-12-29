@@ -24,6 +24,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         with:
-          # 🧑 "commit to main and rid random branches."
+          # Release from main, without a branch or pull request.
           command: release
           project_manifest: Cargo.toml

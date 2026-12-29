@@ -1,6 +1,6 @@
 //! `fmtm --staged`, run by Git's pre-commit hook; design in `docs/staged-design.md`.
 //!
-//! 🧑 "we include this to all our projects."
+//! It must suit any project, so that one hook works everywhere.
 
 use std::{
     env,
@@ -295,7 +295,7 @@ impl Repo {
     /// The temporary file is in the Git directory, out of reach of `git add -A`;
     /// from another file system it cannot be renamed, and the working file stays.
     ///
-    /// 🧑 agents commit often, several of them in the same folder, with unfinished edits
+    /// Several programs may commit from the same folder, with unfinished edits in it.
     fn update_file(
         &self,
         Change {

@@ -27,7 +27,7 @@ formatting these blocks of other languages.
 - [ ] Format code blocks.
 - [ ] Format HTML blocks 🌹.
 - [ ] Format math expressions 🌹.
-- [ ] Customize ordered list numbers to auto-increment. @ytmimi wanted this.
+- [ ] Customize ordered list numbers to auto-increment.
 
 ## Markdownlint compliance
 
