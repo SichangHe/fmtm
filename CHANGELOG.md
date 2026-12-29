@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.8](https://github.com/SichangHe/fmtm/compare/v0.0.7...v0.0.8) - 2026-12-29
+
 ### Fixed
 
 - `fmtm --staged` also formats in `git commit -- PATHS`
