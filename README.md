@@ -2,7 +2,7 @@
 
 FMTM formats Markdown so that small edits give small Git diffs.
 It breaks lines at the ends of sentences, at commas and at words like `and`,
-within a line width.
+within a line width. Short sentences share a line if they fit.
 Most formatters either leave long lines alone or fill every line, so that
 one new word can move all the lines after it.
 
@@ -40,7 +40,17 @@ cargo install fmtm
 ```
 
 Without Rust, download a program for Linux, macOS or Windows from
-[the latest release](https://github.com/SichangHe/fmtm/releases/latest).
+[the latest release](https://github.com/SichangHe/fmtm/releases/latest),
+unpack it, and put `fmtm` in a folder on your `PATH`:
+
+| computer            | file                                    |
+| ------------------- | --------------------------------------- |
+| Linux               | `fmtm-x86_64-unknown-linux-musl.tar.gz` |
+| Mac with Apple chip | `fmtm-aarch64-apple-darwin.tar.gz`      |
+| Mac with Intel chip | `fmtm-x86_64-apple-darwin.tar.gz`       |
+| Windows             | `fmtm-x86_64-pc-windows-msvc.zip`       |
+
+For Linux or Windows on ARM, take `aarch64` instead of `x86_64`.
 
 ## Use
 

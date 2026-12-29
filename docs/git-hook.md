@@ -8,7 +8,7 @@ It never stops a commit, and never touches text that you are not committing.
 1. Add the [`fmtm` table](configuration.md) to the project file at the top of
     the repository. Only the folders in its `include` are formatted.
 1. Put this in `.githooks/pre-commit`, and make it executable with
-    `chmod +x .githooks/pre-commit`:
+    `chmod +x .githooks/pre-commit`. Commit it, so that every clone has it:
 
     ```sh
     #!/bin/sh
