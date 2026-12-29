@@ -2,6 +2,9 @@
 
 (authored by agents unless marked 🧑)
 
+Before you change, test or release FMTM, read
+[past problems](past-problems.md).
+
 By hand only. A version on crates.io cannot be taken back.
 
 1. Set the version in `Cargo.toml` and the heading in `CHANGELOG.md`.

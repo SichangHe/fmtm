@@ -33,8 +33,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
 signal-hook = { version = "0.3", default-features = false }
 
 ## uncomment to use local override
-# [patch."https://github.com/SichangHe/fmtm_ytmimi_markdown_fmt.git"]
+# [patch.crates-io]
 # fmtm_ytmimi_markdown_fmt = { path = "../fmtm_ytmimi_markdown_fmt" }
+# fmtt = { path = "../fmtt" }
 
 [dev-dependencies]
 insta = "1.39"

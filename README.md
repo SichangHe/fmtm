@@ -95,6 +95,8 @@ To format documents whenever you commit them, use
     LaTeX. FMTM uses it to break lines.
 - [Changes in each version](CHANGELOG.md), and [how to
     release one](docs/release.md)
+- [Past problems](docs/past-problems.md): read before you change, test or
+    release FMTM
 - [Ideas for later](docs/ideas.md).
     I wrote FMTM for myself; pull requests are welcome.
 

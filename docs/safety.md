@@ -2,6 +2,9 @@
 
 (authored by agents unless marked 🧑)
 
+Before you change, test or release FMTM, read
+[past problems](past-problems.md).
+
 `fmtm` guarantees, for every input (`src/safe.rs`):
 
 - the result means the same as the input
