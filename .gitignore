@@ -143,3 +143,7 @@
 **.mkv
 **.mov
 **.mp4
+
+# Test files, whatever their ending
+!/src/tests/**
+!/tests/**

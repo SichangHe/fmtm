@@ -42,10 +42,9 @@ changing how Markdown is written
 building and releasing, steps: [release](release.md)
 - a fix in the fork or `fmtt` is missing in the released program
     - release that one first, then raise its version here
-- a test file is missing in CI or for others, `git status` shows nothing
-    - `.gitignore` names many endings: `.html`, `.txt`, `.pdf`, `.lock`,
-        `.log`, folders `build/`, `dist/`, `target/`;
-        it hid the fork's `tests/target/`
+- a new file is missing in CI or for others, `git status` shows nothing
+    - outside the test folders, `.gitignore` hides many endings, such as
+        `.html`, `.txt`, `.pdf`, `.lock`, and folders `build/`, `dist/`
     - check with `git status --ignored`; add with `git add -f`
 - CI fails in all jobs before anything compiles
     - the pinned `sccache-action` was too old for GitHub's cache, twice
